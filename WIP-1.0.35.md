@@ -10,5 +10,5 @@ Checklist
 - [x] core: withBars (repeat by the pattern's period), halfTime, doubleTime (timekeepers keep pace), grid-normalise
 - [x] processor: edits keep bars (state "grooveBars"), timeFeel (state "timeFeel") on BUILD's playback + export
 - [x] SAUCE: - BAR / + BAR, HALF TIME / DOUBLE TIME (UNDO); BUILD transport TIME
-- [ ] tests, screenshots, manual, CLAUDE.md, version 1.0.35, host test, release, CI
+- [x] tests, screenshots, manual, CLAUDE.md, version 1.0.35, host test, release, CI
 - build here: GG_LINUX_MINIMAL=ON + CXXFLAGS -DJUCE_USE_XRANDR=0 ... (apt mirror down, libs missing)
