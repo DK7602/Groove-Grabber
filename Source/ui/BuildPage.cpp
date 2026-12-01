@@ -62,6 +62,13 @@ namespace ggui
             s->onChange = [this] (int) { pushOptions(); };
             addAndMakeVisible (*s);
         }
+        timeFeel.setTooltips ({ "Half time: the groove plays with its kick and snare spread over twice the length (the snare on 3), "
+                                "the hats and ride at their pace. Same BPM. The export's Groove MIDI too.",
+                                "The groove as it is",
+                                "Double time: the kick and snare twice as fast, the hats and ride at their pace. Same BPM. "
+                                "The export's Groove MIDI too." });
+        timeFeel.onChange = [this] (int i) { if (! updating) proc.setTimeFeel (i - 1); };
+        addAndMakeVisible (timeFeel);
         for (auto* t : { &fx, &tuneKey })
         {
             t->onClick = [this] { pushOptions(); };
@@ -240,6 +247,7 @@ namespace ggui
         perc.setSelected (o.percCount + 1);
         fx.setToggleState (o.fx, juce::dontSendNotification);
         kitSize.setSelected (o.kitSize == 32 ? 2 : o.kitSize == 23 ? 1 : 0);
+        timeFeel.setSelected (proc.getTimeFeel() + 1);
         tuneKey.setToggleState (o.tuneToKey, juce::dontSendNotification);
         tuneKey.setEnabled (o.key >= 0);
         const auto counts = [&]
@@ -304,7 +312,7 @@ namespace ggui
         r.removeFromBottom (8);
 
         // the options' rows a little tighter when KIT CHARACTER would otherwise get squeezed (a short window)
-        const auto optionsHeight = [this] { return 22 + 4 * (optRowH + optGap) + 2 * (optToggleH + optGap); };
+        const auto optionsHeight = [this] { return 22 + 5 * (optRowH + optGap) + 2 * (optToggleH + optGap); };
         optRowH = 26; optGap = 4; optToggleH = 22;
         if (r.getHeight() - optionsHeight() < 22 + gg::Traits::num * 20 + 6) { optRowH = 22; optGap = 2; optToggleH = 20; }
         optionsArea = r.removeFromBottom (optionsHeight());
@@ -314,6 +322,7 @@ namespace ggui
         auto feelRow = row (optRowH);   feelRow.removeFromLeft (64);   feel.setBounds (feelRow);
         auto lowRow = row (optRowH);    lowRow.removeFromLeft (64);    lowEnd.setBounds (lowRow);
         auto percRow = row (optRowH);   percRow.removeFromLeft (64);   perc.setBounds (percRow);
+        auto timeRow = row (optRowH);   timeRow.removeFromLeft (64);   timeFeel.setBounds (timeRow);
         fx.setBounds (row (optToggleH));
         tuneKey.setBounds (oa.removeFromTop (optToggleH));
 
@@ -393,7 +402,7 @@ namespace ggui
             auto oa = optionsArea.withTrimmedTop (22);
             g.setColour (p.dim);
             g.setFont (uiFont (14.0f));
-            for (auto* label : { "KIT SIZE", "FEEL", "LOW END", "PERC" })
+            for (auto* label : { "KIT SIZE", "FEEL", "LOW END", "PERC", "TIME" })
             {
                 g.drawText (label, oa.removeFromTop (optRowH).removeFromLeft (64), juce::Justification::centredLeft);
                 oa.removeFromTop (optGap);

@@ -40,7 +40,8 @@ namespace ggui
         gg::Genre stylesShownFor = gg::Genre::count;
         juce::OwnedArray<juce::Slider> traits;
         Segmented feel { { "AUTO", "LIVE", "HYBRID", "PROG" } }, lowEnd { { "AUTO", "KICK", "KICK + 808" } },
-                  perc { { "AUTO", "0", "1", "2", "3" } }, kitSize { { "17", "23", "32" } };
+                  perc { { "AUTO", "0", "1", "2", "3" } }, kitSize { { "17", "23", "32" } },
+                  timeFeel { { "HALF", "NORMAL", "DOUBLE" } };    // TIME: how BUILD's groove plays and exports
         juce::ToggleButton fx { "FX / sound effects" }, tuneKey { "Tune kick, 808, toms, FX to key" };
         juce::OwnedArray<juce::ToggleButton> sources;
         juce::TextButton generate { "GENERATE KITS" };

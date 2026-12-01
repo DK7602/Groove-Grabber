@@ -1821,6 +1821,86 @@ namespace
 
     void testSongImport (const juce::File& dir);
 
+    // A pattern's length and feel: - BAR / + BAR, half time, double time
+    void testBarsAndFeel()
+    {
+        section ("Bars, half time, double time");
+        using S = gg::Slot;
+        auto barHits = [] (const gg::Groove& g, int bar)
+        {
+            std::vector<gg::GrooveHit> out;
+            for (const auto& h : g.hits)
+                if (h.beat >= bar * 4.0 - 1e-6 && h.beat < bar * 4.0 + 4.0 - 1e-6) out.push_back ({ h.beat - bar * 4.0, h.slot, h.velocity });
+            return out;
+        };
+        auto onGridOk = [] (const gg::Groove& g)
+        {
+            std::map<std::pair<int, int>, std::vector<double>> steps;
+            for (const auto& h : g.hits)
+            {
+                if (h.beat < 0 || h.beat >= g.lengthBeats() - 1e-6) return false;
+                steps[{ (int) h.slot, (int) std::floor (h.beat * 4.0 + 1e-6) }].push_back (h.beat);
+            }
+            for (const auto& [k, beats] : steps)
+            {
+                if (beats.size() > 3) return false;
+                for (size_t i = 0; i < beats.size(); ++i)
+                    if (std::abs (beats[i] - (k.second * 0.25 + (double) i * 0.25 / (double) beats.size())) > 1e-6) return false;
+            }
+            return true;
+        };
+        // A B: a beat, then the same beat with a fill at the end
+        gg::Groove ab;
+        ab.id = "test.ab";
+        ab.bars = 2;
+        ab.hits = { { 0.0, S::kick, 1.0f }, { 1.0, S::snare, 1.0f }, { 3.0, S::snare, 1.0f },
+                    { 4.0, S::kick, 1.0f }, { 5.0, S::snare, 1.0f }, { 7.0, S::snare, 1.0f }, { 7.5, S::tomLow, 0.9f } };
+        const auto aba = gg::withBars (ab, 3), abab = gg::withBars (aba, 4);
+        check (aba.bars == 3 && gg::sameHits (barHits (aba, 2), barHits (ab, 0)) && abab.bars == 4 && gg::sameHits (barHits (abab, 3), barHits (ab, 1))
+               && gg::barPeriod (abab) == 2, "+ BAR carries the pattern on from its start: A B, A B A, A B A B");
+        const auto back = gg::withBars (abab, 2);
+        check (back.bars == 2 && gg::sameHits (back.hits, ab.hits) && gg::withBars (ab, 9).bars == gg::maxBars && gg::withBars (ab, 0).bars == 1,
+               "- BAR takes the last bar off; 1 to 4 bars");
+        gg::Groove a = ab;
+        a.bars = 1;
+        a.hits = barHits (ab, 0);
+        const auto aaaa = gg::withBars (a, 4);
+        check (aaaa.bars == 4 && aaaa.hits.size() == a.hits.size() * 4 && gg::barPeriod (aaaa) == 1, "a 1-bar groove, 4 bars of it");
+
+        // half time and double time: the kick and snare spread out or squeeze in, the hats keep their pace
+        gg::Groove beat;
+        beat.id = "test.beat";
+        beat.bars = 1;
+        beat.swing = 0.1f;
+        beat.hits = { { 0.0, S::kick, 1.0f }, { 2.5, S::kick, 0.9f }, { 1.0, S::snare, 1.0f }, { 3.0, S::snare, 1.0f } };
+        for (int e = 0; e < 8; ++e) beat.hits.push_back ({ e * 0.5, S::closedHat, e % 2 == 0 ? 1.0f : 0.5f });
+        gg::sortHits (beat.hits);
+        auto beatsOf = [] (const gg::Groove& g, S slot) { std::vector<double> b; for (const auto& h : g.hits) if (h.slot == slot) b.push_back (h.beat); return b; };
+        const auto half = gg::halfTime (beat);
+        check (half.bars == 2 && beatsOf (half, S::snare) == std::vector<double> { 2.0, 6.0 } && beatsOf (half, S::kick) == std::vector<double> { 0.0, 5.0 }
+               && beatsOf (half, S::closedHat).size() == 16 && beatsOf (half, S::closedHat)[1] == 0.5 && std::abs (half.swing - 0.1f) < 1e-6f,
+               "half time: 2 bars, the snare on 3, the hats still 8ths all the way");
+        const auto dbl = gg::doubleTime (beat);
+        check (dbl.bars == 1 && beatsOf (dbl, S::snare) == std::vector<double> { 0.5, 1.5, 2.5, 3.5 } && beatsOf (dbl, S::kick) == std::vector<double> { 0.0, 1.25, 2.0, 3.25 }
+               && beatsOf (dbl, S::closedHat).size() == 8, "double time: the same bar, the snare on every &, the hats as they were");
+        check (gg::sameHits (gg::withTimeFeel (beat, 0).hits, beat.hits) && gg::withTimeFeel (beat, -1).bars == 2, "TIME: as it is, half, double");
+        // a roll squeezed into one step stays a step's roll; every built-in groove stays on the grid either way
+        gg::Groove roll = beat;
+        roll.hits = { { 0.0, S::kick, 1.0f }, { 0.125, S::kick, 0.7f }, { 0.25, S::kick, 0.8f } };
+        const auto rd = gg::doubleTime (roll);
+        bool allOnGrid = onGridOk (rd) && gg::stepHits (rd, S::kick, 0).count == 3;
+        for (const auto& g : gg::allGrooves())
+        {
+            const auto h = gg::halfTime (g), d = gg::doubleTime (g);
+            if (! onGridOk (h) || ! onGridOk (d) || h.bars != g.bars * 2 || d.bars != g.bars)
+            {
+                allOnGrid = false;
+                std::cout << "    (" << g.id << " off the grid)" << std::endl;
+            }
+        }
+        check (allOnGrid, "half and double time stay on the grid (a step holds 1, 2 or 3 hits), for every built-in groove");
+    }
+
     void testSongAnalysis()
     {
         section ("Song tempo and key");
@@ -2048,6 +2128,7 @@ int main (int argc, char** argv)
     testNames();
     testDescriptions();
     testSauceAndDaws();
+    testBarsAndFeel();
     testCoach();
     testFx();
     auto sounds = scanLibrary (expected);

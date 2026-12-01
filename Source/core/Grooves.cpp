@@ -722,6 +722,112 @@ namespace gg
         return true;
     }
 
+    //==============================================================================
+    namespace
+    {
+        // a bar's hits, from its start
+        std::vector<GrooveHit> barOf (const Groove& g, int bar)
+        {
+            std::vector<GrooveHit> out;
+            for (const auto& h : g.hits)
+                if (h.beat >= bar * 4.0 - 1.0e-6 && h.beat < (bar + 1) * 4.0 - 1.0e-6) out.push_back ({ h.beat - bar * 4.0, h.slot, h.velocity });
+            return out;
+        }
+    }
+
+    int barPeriod (const Groove& g)
+    {
+        const int bars = juce::jmax (1, g.bars);
+        for (int p = 1; p < bars; ++p)
+        {
+            bool repeats = true;
+            for (int b = p; b < bars && repeats; ++b) repeats = sameHits (barOf (g, b), barOf (g, b - p));
+            if (repeats) return p;
+        }
+        return bars;
+    }
+
+    Groove withBars (const Groove& g, int bars)
+    {
+        Groove r = g;
+        bars = juce::jlimit (1, maxBars, bars);
+        r.bars = bars;
+        r.hits.clear();
+        for (const auto& h : g.hits) if (h.beat < bars * 4.0 - 1.0e-6) r.hits.push_back (h);
+        if (bars > g.bars)
+        {
+            // the pattern carried on: a new bar is the bar a whole repeat before it
+            const int p = barPeriod (g);
+            for (int b = g.bars; b < bars; ++b)
+                for (const auto& h : barOf (g, b % p)) r.hits.push_back ({ h.beat + b * 4.0, h.slot, h.velocity });
+        }
+        sortHits (r.hits);
+        return r;
+    }
+
+    bool keepsPace (Slot s) noexcept
+    {
+        return s == Slot::closedHat || s == Slot::openHat || s == Slot::ride
+            || s == Slot::closedHat2 || s == Slot::openHat2 || s == Slot::ride2;
+    }
+
+    std::vector<GrooveHit> onGrid (std::vector<GrooveHit> hits, double lengthBeats)
+    {
+        sortHits (hits);
+        std::map<std::pair<int, int>, std::vector<GrooveHit>> steps;     // (slot, step)
+        for (const auto& h : hits)
+        {
+            if (h.beat < -1.0e-6 || h.beat >= lengthBeats - 1.0e-6) continue;
+            const int step = (int) std::floor (juce::jmax (0.0, h.beat) * 4.0 + 1.0e-6);
+            steps[{ (int) h.slot, step }].push_back (h);
+        }
+        std::vector<GrooveHit> out;
+        for (const auto& [key, in] : steps)
+        {
+            const int n = juce::jmin (3, (int) in.size());
+            for (int k = 0; k < n; ++k)
+                out.push_back ({ key.second * 0.25 + k * 0.25 / n, (Slot) key.first, in[(size_t) k].velocity });
+        }
+        sortHits (out);
+        return out;
+    }
+
+    Groove halfTime (const Groove& g)
+    {
+        Groove r = g;
+        r.bars = g.bars * 2;
+        const double len = g.lengthBeats();
+        std::vector<GrooveHit> hits;
+        for (const auto& h : g.hits)
+        {
+            if (keepsPace (h.slot)) { hits.push_back (h); hits.push_back ({ h.beat + len, h.slot, h.velocity }); }
+            else hits.push_back ({ h.beat * 2.0, h.slot, h.velocity });
+        }
+        r.hits = onGrid (std::move (hits), r.lengthBeats());
+        return r;
+    }
+
+    Groove doubleTime (const Groove& g)
+    {
+        Groove r = g;
+        const double len = g.lengthBeats(), half = len * 0.5;
+        std::vector<GrooveHit> hits;
+        for (const auto& h : g.hits)
+        {
+            if (keepsPace (h.slot)) hits.push_back (h);
+            else { hits.push_back ({ h.beat * 0.5, h.slot, h.velocity }); hits.push_back ({ h.beat * 0.5 + half, h.slot, h.velocity }); }
+        }
+        r.hits = onGrid (std::move (hits), len);
+        return r;
+    }
+
+    Groove withTimeFeel (const Groove& g, int feel)
+    {
+        if (feel < 0) return halfTime (g);
+        if (feel > 0) return doubleTime (g);
+        return g;
+    }
+
     juce::var hitsToVar (const std::vector<GrooveHit>& hits)
     {
         juce::Array<juce::var> a;

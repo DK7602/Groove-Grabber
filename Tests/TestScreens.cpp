@@ -862,6 +862,101 @@ int runScreenshots (const juce::File& outDir)
         f.deleteFile();
     }
 
+    // BARS and TIME: - / + BAR on SAUCE, HALF TIME / DOUBLE TIME (UNDO takes them back), kept with the song and in
+    // MY GROOVES; BUILD's OPTIONS > TIME plays (and exports) the groove half or double time
+    {
+        auto expect = [&failures] (bool ok, const juce::String& what)
+        {
+            std::cout << (ok ? "  ok: " : "  FAIL: ") << what << std::endl;
+            if (! ok) ++failures;
+        };
+        GrooveGrabberProcessor p;
+        for (int i = 0; i < 400 && p.library->isScanning(); ++i) pump (25);
+        p.applyDescription ("90s boom bap, 90 BPM");
+        p.generate (false);
+        std::unique_ptr<GrooveGrabberEditor> ed (dynamic_cast<GrooveGrabberEditor*> (p.createEditor()));
+        ed->setSize (1440, 900);
+        ed->showTab (3);
+        pump (400);
+        auto& sauce = ed->getSauce();
+        sauce.openGroove ("boombap1");
+        pump (300);
+        const auto id = sauce.getGrooveId();
+        const auto& orig = gg::grooveFor (id);
+        auto snares = [] (const gg::Groove& g) { int n = 0; for (const auto& h : g.hits) n += h.slot == gg::Slot::snare ? 1 : 0; return n; };
+        sauce.clickBars (orig.bars + 1);
+        const bool three = p.getGroove (id)->bars == orig.bars + 1 && p.isGrooveEdited (id);
+        sauce.clickBars (gg::maxBars);
+        pump (200);
+        save (*ed, outDir.getChildFile ("sauce-bars.png"));
+        expect (three && p.getGroove (id)->bars == gg::maxBars && ! sauce.canHalfTime() && sauce.getGrid().numLanes() > 0,
+                "SAUCE: + BAR adds bars up to 4 (" + juce::String (p.getGroove (id)->bars) + "); HALF TIME is off past 2 bars");
+        sauce.clickUndo();
+        sauce.clickUndo();
+        expect (p.getGroove (id)->bars == orig.bars && ! p.isGrooveEdited (id), "SAUCE: UNDO takes the bars back");
+        sauce.clickHalfTime();
+        pump (200);
+        save (*ed, outDir.getChildFile ("sauce-halftime.png"));
+        const auto half = p.getGroove (id);
+        expect (half->bars == orig.bars * 2 && snares (*half) == snares (orig) && p.isGrooveEdited (id),
+                "SAUCE: HALF TIME, twice the bars, the same snares spread out");
+        sauce.clickUndo();
+        sauce.clickDoubleTime();
+        const auto dbl = p.getGroove (id);
+        expect (dbl->bars == orig.bars && snares (*dbl) >= snares (orig) * 2 - 1, "SAUCE: DOUBLE TIME, the same bars, the snares twice as often");
+        sauce.clickUndo();
+        expect (! p.isGrooveEdited (id), "SAUCE: UNDO takes half / double time back");
+        // kept with the song, and in MY GROOVES
+        sauce.clickBars (gg::maxBars);
+        juce::MemoryBlock state;
+        p.getStateInformation (state);
+        {
+            GrooveGrabberProcessor q;
+            q.setStateInformation (state.getData(), (int) state.getSize());
+            pump (200);
+            expect (q.getGroove (id)->bars == gg::maxBars && q.isGrooveEdited (id), "the bars are saved with the song");
+        }
+        sauce.startNaming();
+        sauce.finishNaming (true, "Four Bar Bounce");
+        pump (200);
+        const auto mine = sauce.getGrooveId();
+        const auto mg = gg::mygrooves::find (mine);
+        expect (gg::mygrooves::isMine (mine) && mg != nullptr && mg->bars == gg::maxBars, "SAVE AS MY GROOVE keeps its 4 bars");
+        sauce.clickBars (3);
+        const bool savedBars = p.saveGrooveChanges (mine) && gg::mygrooves::find (mine)->bars == 3;
+        expect (savedBars, "SAVE on one of MY GROOVES saves its new length");
+        p.deleteMyGroove (mine);
+
+        // BUILD: OPTIONS > TIME
+        ed->showTab (0);
+        p.setGrooveId (id);
+        pump (200);
+        const double len = p.getGroove (p.grooveId)->lengthBeats();
+        p.setTimeFeel (-1);
+        pump (200);
+        ed->refreshAll();
+        pump (300);
+        save (*ed, outDir.getChildFile ("build-time.png"));
+        const bool halfPlays = p.player.getGroove() != nullptr && std::abs (p.player.getGroove()->lengthBeats() - len * 2) < 1e-6
+                               && p.buildGroove()->bars == p.getGroove (p.grooveId)->bars * 2 && ! p.isGrooveEdited (p.grooveId);
+        juce::MemoryBlock st;
+        p.getStateInformation (st);
+        int restored = 0;
+        {
+            GrooveGrabberProcessor q;
+            q.setStateInformation (st.getData(), (int) st.getSize());
+            pump (200);
+            restored = q.getTimeFeel();
+        }
+        p.setTimeFeel (1);
+        const bool dblPlays = p.player.getGroove() != nullptr && std::abs (p.player.getGroove()->lengthBeats() - len) < 1e-6
+                              && snares (*p.player.getGroove()) > snares (*p.getGroove (p.grooveId));
+        p.setTimeFeel (0);
+        expect (halfPlays && dblPlays && restored == -1 && p.player.getGroove() == p.getGroove (p.grooveId).get(),
+                "BUILD: TIME plays the groove half time (twice as long) or double time, the pattern itself untouched; saved with the song");
+        ed.reset();
+    }
+
     // IMPORT SONG: a MIDI file from a DAW is offered on BUILD (nothing changes yet); USE IT sets its key and tempo;
     // its drums go to MY GROOVES; a bounce offers its tempo or double / half; X; a file it can't read
     {
