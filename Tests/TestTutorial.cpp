@@ -1,5 +1,6 @@
 // GGTests --tutorial DIR: walks through Groove Grabber the way a new user would (add a drum folder, describe the
-// song, generate, hear and shape a kit, export, SAUCE, MY GROOVES, COACH MY BEAT, FX, MY KITS, the manual) and saves
+// song, import a song, generate, hear and shape a kit, export, SAUCE (bars, half time), MY GROOVES, COACH MY BEAT, FX,
+// MY KITS, the manual) and saves
 // each step as a picture of the real window, with where the things to point at are, plus a beat the first kit
 // plays. tools/tutorial/make_video.py turns them into the video tutorial.
 //
@@ -430,12 +431,90 @@ int runTutorial (const juce::File& outDir)
         for (auto* sg : all<ggui::Segmented> (ed->getBuild())) segs.push_back (sg);
         cap.markUnion ("options", segs);
         if (! segs.empty()) cap.mark ("kitSize", segs.front());
+        {
+            // OPTIONS > TIME: the lowest row
+            auto rows = segs;
+            std::sort (rows.begin(), rows.end(), [&cap] (auto* a, auto* b) { return cap.area (a).getY() < cap.area (b).getY(); });
+            if (! rows.empty()) cap.mark ("timeRow", rows.back());
+        }
         std::vector<juce::Component*> toggles;
         for (auto* t : all<juce::ToggleButton> (ed->getBuild())) if (cap.area (t).getX() < 500) toggles.push_back (t);
         cap.markUnion ("toggles", toggles);
     }
     cap.mark ("generate", button (content, "GENERATE KITS"));
     cap.snap ("build-described");
+
+    // ---- IMPORT SONG: a MIDI file from your DAW (its tempo, key and drums), offered before anything changes ----
+    {
+        const auto file = home.getChildFile ("Music").getChildFile ("Projects").getChildFile ("Late Night Sketch.mid");
+        file.getParentDirectory().createDirectory();
+        {
+            juce::MidiFile mf;
+            mf.setTicksPerQuarterNote (480);
+            juce::MidiMessageSequence c, keys, drumsTrack;
+            c.addEvent (juce::MidiMessage::tempoMetaEvent ((int) std::round (60.0e6 / 88.0)), 0);
+            c.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0);
+            c.addEvent (juce::MidiMessage::keySignatureMetaEvent (0, true), 0);
+            keys.addEvent (juce::MidiMessage::textMetaEvent (3, "Keys"), 0);
+            const int ch[4][4] = { { 45, 57, 60, 64 }, { 41, 57, 60, 65 }, { 48, 60, 64, 67 }, { 43, 59, 62, 67 } };
+            for (int b = 0; b < 8; ++b)
+                for (int n : ch[b % 4])
+                {
+                    keys.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 80), b * 1920.0);
+                    keys.addEvent (juce::MidiMessage::noteOff (1, n), b * 1920.0 + 1800.0);
+                }
+            drumsTrack.addEvent (juce::MidiMessage::textMetaEvent (3, "Drums"), 0);
+            auto hit = [&drumsTrack] (double beat, int note, int vel)
+            {
+                drumsTrack.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) vel), beat * 480.0);
+                drumsTrack.addEvent (juce::MidiMessage::noteOff (10, note), (beat + 0.1) * 480.0);
+            };
+            for (int b = 0; b < 8; ++b)
+            {
+                const double at = b * 4.0;
+                for (double k : { 0.0, 1.75, 2.5 }) hit (at + k, 36, 115);
+                for (double k : { 1.0, 3.0 }) hit (at + k, 38, 112);
+                for (int e = 0; e < 8; ++e) hit (at + e * 0.5, 42, e % 2 == 0 ? 96 : 58);
+            }
+            for (auto* t : { &c, &keys, &drumsTrack }) { t->updateMatchedPairs(); mf.addTrack (*t); }
+            juce::FileOutputStream os (file);
+            mf.writeTo (os);
+        }
+        auto& panel = ed->getBuild().getSongPanel();
+        // the IMPORT SONG menu, as the app draws it
+        if (auto* importBtn = button (ed->getHeader(), "Import song"))
+        {
+            cap.mark ("importBtn", importBtn);
+            juce::PopupMenu m;
+            m.addSectionHeader ("IMPORT A SONG");
+            const juce::String item = "Song file...   (a bounce, a MIDI file, a Song Savant or Key Compass song)";
+            m.addItem (1, item);
+            auto menu = DrawnMenu::from (m, item);
+            const auto b = content.getLocalArea (importBtn, importBtn->getLocalBounds());
+            menu->place (content, { b.getX(), b.getBottom() + 2 });
+            menu->setTopLeftPosition (juce::jmin (menu->getX(), content.getWidth() - menu->getWidth() - 8), menu->getY());
+            cap.mark ("menu", menu.get());
+            cap.snap ("import-menu");
+        }
+        proc.importSongFile (file);
+        for (int i = 0; i < 400 && proc.isImporting(); ++i) pumpFor (25);
+        ed->refreshAll();
+        pumpFor (500);
+        cap.markIn ("importStrip", panel, panel.getImportArea().toFloat());
+        cap.mark ("useImport", button (panel, "USE IT"));
+        cap.mark ("keepDrums", button (panel, "DRUMS TO MY GROOVES"));
+        cap.snap ("import-strip");
+        proc.saveImportedDrums();
+        ed->refreshAll();
+        pumpFor (300);
+        cap.snap ("import-drums");
+        proc.useImport();
+        ed->refreshAll();
+        pumpFor (400);
+        cap.markIn ("understood", panel, panel.getImportArea().toFloat());
+        cap.mark ("generate", button (content, "GENERATE KITS"));
+        cap.snap ("build-ready");
+    }
 
     // ---- GENERATE: four kits ----
     click (button (content, "GENERATE KITS"), 300);
@@ -615,6 +694,34 @@ int runTutorial (const juce::File& outDir)
         pumpFor (150);
         markSauce();
         cap.snap ("sauce-swing");
+    }
+
+    // - / + beside the bars: 4 bars, then UNDO back to 2; HALF TIME, then UNDO
+    {
+        sauce.clickBars (3);
+        pumpFor (120);
+        sauce.clickBars (4);
+        pumpFor (250);
+        markSauce();
+        std::vector<juce::Component*> bars;
+        for (auto* t : { "one bar less", "one bar more" }) if (auto* b = button (sauce, t)) bars.push_back (b);
+        cap.markUnion ("bars", bars);
+        cap.mark ("barsPlus", button (sauce, "one bar more"));
+        cap.snap ("sauce-bars");
+        sauce.clickUndo();
+        sauce.clickUndo();
+        pumpFor (200);
+        markSauce();
+        cap.mark ("halfTime", button (sauce, "HALF TIME"));
+        cap.mark ("doubleTime", button (sauce, "DOUBLE TIME"));
+        sauce.clickHalfTime();
+        pumpFor (250);
+        markSauce();
+        cap.snap ("sauce-half");
+        sauce.clickUndo();
+        pumpFor (250);
+        markSauce();
+        cap.snap ("sauce-unhalf");
     }
 
     // SAVE AS MY GROOVE
