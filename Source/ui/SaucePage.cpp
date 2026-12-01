@@ -6,7 +6,28 @@
 namespace ggui
 {
     //==============================================================================
-    PatternGrid::PatternGrid() {}
+    PatternGrid::PatternGrid()
+    {
+        fewerBars.setTooltip ("One bar less (the last bar goes; UNDO brings it back)");
+        moreBars.setTooltip ("One bar more, up to 4: it carries the pattern on from its start (A B, A B A, A B A B). "
+                             "Then change the last bar into a fill.");
+        for (auto* b : { &fewerBars, &moreBars })
+        {
+            b->setAccent (pal().orange);
+            addChildComponent (b);
+        }
+        fewerBars.onClick = [this] { if (groove != nullptr && onBars) onBars (groove->bars - 1); };
+        moreBars.onClick = [this] { if (groove != nullptr && onBars) onBars (groove->bars + 1); };
+    }
+
+    void PatternGrid::resized()
+    {
+        // - and + on each side of "2 BARS", over the drums' names
+        const float labelW = juce::jlimit (96.0f, 150.0f, (float) getWidth() * 0.12f);
+        const auto header = getLocalBounds().removeFromTop (22).withWidth ((int) labelW - 8);
+        fewerBars.setBounds (header.withWidth (22));
+        moreBars.setBounds (header.withTrimmedLeft (header.getWidth() - 22));
+    }
 
     juce::String PatternGrid::getTooltip()
     {
@@ -43,6 +64,11 @@ namespace ggui
         groove = std::move (g);
         lanes = std::move (l);
         if (groove != nullptr && cue >= groove->lengthBeats()) cue = 0;     // (a shorter pattern)
+        const bool show = groove != nullptr && ! lanes.empty();
+        fewerBars.setVisible (show);
+        moreBars.setVisible (show);
+        fewerBars.setEnabled (show && groove->bars > 1);
+        moreBars.setEnabled (show && groove->bars < gg::maxBars);
         repaint();
     }
 
@@ -265,7 +291,7 @@ namespace ggui
         g.setFont (headFont (10.0f).withExtraKerningFactor (0.1f));
         g.setColour (p.dim);
         g.drawText (juce::String (groove->bars) + (groove->bars == 1 ? " BAR" : " BARS"),
-                    juce::Rectangle<float> (labelX, header.getY(), labelW - 8.0f, header.getHeight()), juce::Justification::centredLeft);
+                    juce::Rectangle<float> (labelX + 22.0f, header.getY(), labelW - 52.0f, header.getHeight()), juce::Justification::centred);
 
         // ---- the rows (they scroll under the timeline when there are more than fit) ----
         {
@@ -505,11 +531,31 @@ namespace ggui
         };
         addAndMakeVisible (swingSlider);
 
-        for (auto* b : { &addDrum, &undo, &reset })
+        for (auto* b : { &addDrum, &undo, &reset, &halfTime, &doubleTime })
         {
             b->getProperties().set ("style", "ghost");
             addAndMakeVisible (*b);
         }
+        grid.onBars = [this] (int bars)
+        {
+            const auto id = currentId();
+            if (id.isEmpty()) return;
+            pushUndo();
+            proc.setGrooveBars (id, bars);
+            showGroove();
+        };
+        doubleTime.setTooltip ("Double time: the kick, snare and the rest twice as fast, played twice (the same number of bars). "
+                               "The hats and ride keep their pace. UNDO takes it back.");
+        auto feel = [this] (int f)
+        {
+            const auto id = currentId();
+            if (id.isEmpty()) return;
+            pushUndo();
+            if (! proc.setGrooveFeel (id, f)) { auto& s = undoSteps[id]; if (! s.empty()) s.pop_back(); return; }
+            showGroove();
+        };
+        halfTime.onClick = [feel] { feel (-1); };
+        doubleTime.onClick = [feel] { feel (1); };
         addDrum.setTooltip ("Add a row for a drum this pattern doesn't use yet");
         addDrum.onClick = [this] { showAddDrum(); };
         undo.setTooltip ("Take back your last change to this pattern");
@@ -520,7 +566,7 @@ namespace ggui
             if (steps.empty()) return;
             auto snap = std::move (steps.back());
             steps.pop_back();
-            proc.editGroove (id, std::move (snap.hits), snap.swing);     // (the saved version again clears the change)
+            proc.editGroove (id, std::move (snap.hits), snap.swing, snap.bars);     // (the saved version again clears the change)
             showGroove();
         };
         reset.setTooltip ("Back to the original pattern (UNDO brings your version back)");
@@ -1046,7 +1092,7 @@ namespace ggui
                     if (proc.isGrooveEdited (from))
                     {
                         auto& steps = undoSteps[from];
-                        steps.push_back ({ proc.getGroove (from)->hits, proc.getGroove (from)->swing });
+                        steps.push_back ({ proc.getGroove (from)->hits, proc.getGroove (from)->swing, proc.getGroove (from)->bars });
                         proc.resetGroove (from);
                     }
                     if (replaceOnBuild) proc.setGrooveId (id);          // BUILD plays yours in its place
@@ -1179,6 +1225,16 @@ namespace ggui
         saveMine.setTooltip (mine ? "Save this as a new groove of its own; this one stays as it's saved"
                                   : "Keep this pattern as your own, under a name: it's in every song, here and in BUILD's groove list");
         saveMine.setEnabled (id.isNotEmpty());
+        {
+            const auto g = id.isEmpty() ? nullptr : proc.getGroove (id);
+            const bool fits = g != nullptr && g->bars * 2 <= gg::maxBars;
+            halfTime.setEnabled (fits);
+            doubleTime.setEnabled (g != nullptr);
+            halfTime.setTooltip (fits ? "Half time: the kick, snare and the rest spread over twice the length (the snare moves to 3), "
+                                        "so 1 bar becomes 2 and 2 become 4. The hats and ride keep their pace. UNDO takes it back."
+                                      : "Half time doubles the length, and this pattern would go past 4 bars. Take it down to 1 or 2 bars "
+                                        "(- beside the bars), or play it half time on BUILD (OPTIONS > TIME: HALF).");
+        }
         saveMine.getProperties().set ("accent", pal().blue.toString());
 
         const auto count = (int) gg::mygrooves::list().size();
@@ -1192,7 +1248,7 @@ namespace ggui
         swingSlider.setEnabled (id.isNotEmpty());
         swingSlider.setVisible (! naming);
 
-        for (auto* b : { &saveMine, &addDrum, &undo, &reset }) b->setVisible (! naming);
+        for (auto* b : { &saveMine, &addDrum, &undo, &reset, &halfTime, &doubleTime }) b->setVisible (! naming);
         const bool relayout = renameMine.isVisible() != (! naming && mine) || saveChanges.isVisible() != (! naming && mine && changed);
         renameMine.setVisible (! naming && mine);
         saveChanges.setVisible (! naming && mine && changed);
@@ -1221,7 +1277,7 @@ namespace ggui
         if (id.isEmpty()) return;
         auto& steps = undoSteps[id];
         const auto g = proc.getGroove (id);
-        steps.push_back ({ g->hits, g->swing });
+        steps.push_back ({ g->hits, g->swing, g->bars });
         if (steps.size() > 64) steps.erase (steps.begin());
     }
 
@@ -1311,7 +1367,7 @@ namespace ggui
         if (! playingHere) return;
         playingHere = false;
         proc.player.setGroovePlaying (false);
-        proc.player.setGroove (proc.getGroove (proc.grooveId).get());     // BUILD's preview groove again
+        proc.playBuildGroove();         // BUILD's preview groove again (in its TIME: half / double)
         proc.player.setSwing (savedSwing);
         proc.player.setTempo (savedTempo);
         play.setToggleState (false, juce::dontSendNotification);
@@ -1461,6 +1517,12 @@ namespace ggui
             const bool mine = showingMine();
             swingArea = eb.withWidth (210);
             swingSlider.setBounds (swingArea.withTrimmedLeft (52).withTrimmedRight (44).reduced (0, 4));
+            {
+                auto tb = eb.withTrimmedLeft (swingArea.getWidth() + 10);
+                halfTime.setBounds (tb.removeFromLeft (92).reduced (0, 1));
+                tb.removeFromLeft (6);
+                doubleTime.setBounds (tb.removeFromLeft (108).reduced (0, 1));
+            }
             reset.setBounds (eb.removeFromRight (mine ? 112 : 84).reduced (0, 1));
             eb.removeFromRight (6);
             undo.setBounds (eb.removeFromRight (70).reduced (0, 1));
@@ -1650,7 +1712,7 @@ namespace ggui
             g.setColour (p.text);
             g.setFont (uiFont (14.5f));
             g.drawText (juce::String ((int) swingSlider.getValue()) + "%", swingArea.withTrimmedLeft (swingArea.getWidth() - 42), juce::Justification::centredRight);
-            auto eb = editBar.withRight ((saveChanges.isVisible() ? saveChanges.getX() : saveMine.getX()) - 12).withTrimmedLeft (swingArea.getWidth() + 14);
+            auto eb = editBar.withRight ((saveChanges.isVisible() ? saveChanges.getX() : saveMine.getX()) - 12).withLeft (doubleTime.getRight() + 12);
             const auto id = currentId();
             if (showingMine())
             {

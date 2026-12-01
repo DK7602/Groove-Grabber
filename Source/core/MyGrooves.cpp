@@ -197,7 +197,7 @@ namespace gg::mygrooves
         return id;
     }
 
-    std::shared_ptr<const Groove> update (const juce::String& id, std::vector<GrooveHit> hits, float swing, const Kit* kitIfNone)
+    std::shared_ptr<const Groove> update (const juce::String& id, std::vector<GrooveHit> hits, float swing, int bars, const Kit* kitIfNone)
     {
         auto& s = store();
         const juce::ScopedLock sl (s.lock);
@@ -209,6 +209,7 @@ namespace gg::mygrooves
         sortHits (hits);
         g->hits = std::move (hits);
         g->swing = juce::jlimit (0.0f, 0.5f, swing);
+        if (bars > 0) g->bars = juce::jlimit (1, maxBars, bars);
         e->groove = std::move (g);
         if (e->kit == nullptr) e->kit = keptKit (kitIfNone);       // its original kit stays; one saved before 1.0.29 gets one
         write (*e);

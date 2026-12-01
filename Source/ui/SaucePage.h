@@ -41,6 +41,8 @@ namespace ggui
         std::function<void (gg::Slot, float velocity)> onAudition;     // play one sound (a drum's name tapped, a hit added)
         void auditionLane (int lane);                                  // tap a drum's name: hear it
         std::function<void (double beat)> onSeek;                      // the timeline clicked: play from there
+        std::function<void (int bars)> onBars;                         // - / + beside "2 BARS": the length wanted
+        void resized() override;
         void clickTimeline (int step);                                 // (the mouse, and the tests)
         juce::String getTooltip() override;
 
@@ -63,6 +65,7 @@ namespace ggui
         bool painting = false, paintAdd = true;
         int paintLane = -1, lastStep = -1, hoverLane = -1, hoverStep = -1, hoverLabel = -1, pressedLabel = -1;
         int seekStep = -1, hoverTimeline = -1;            // dragging along the timeline / the step under the mouse there
+        IconButton fewerBars { "one bar less", Icon::minus }, moreBars { "one bar more", Icon::plus };
     };
 
     //==============================================================================
@@ -103,6 +106,11 @@ namespace ggui
         bool playsOriginalKit() const;                // SAUCE plays the groove's original kit
         bool hasOriginalKit() const;                  // the groove shown is one of mine with its kit kept
         void setSwingPercent (int percent);           // SWING (50 = straight .. 66 = a full triplet)
+        void clickBars (int bars)                     { if (grid.onBars) grid.onBars (bars); }       // - / + beside the bars
+        void clickHalfTime()                          { if (halfTime.isEnabled() && halfTime.onClick) halfTime.onClick(); }
+        void clickDoubleTime()                        { if (doubleTime.onClick) doubleTime.onClick(); }
+        bool canHalfTime() const                      { return halfTime.isEnabled(); }
+        void clickUndo()                              { if (undo.onClick) undo.onClick(); }
         void playFrom (double beat);                  // the timeline: the playhead goes there and plays from there
         void coachMyBeat();                           // COACH MY BEAT: the report in the bottom panel
         bool canCoach() const;                        // a pattern you changed, BLANK, or one of MY GROOVES
@@ -148,7 +156,7 @@ namespace ggui
         int lastBuildGenre = -99, lastBuildStyle = -99, lastBuildEra = -99;
         juce::StringArray grooveIds;
         juce::String myShown;                         // one of my grooves, when it's the one shown
-        struct Snapshot { std::vector<gg::GrooveHit> hits; float swing = 0; };
+        struct Snapshot { std::vector<gg::GrooveHit> hits; float swing = 0; int bars = 0; };
         std::map<juce::String, std::vector<Snapshot>> undoSteps;                      // this session's, per groove
         std::map<juce::String, std::vector<gg::Slot>> addedLanes;                     // drums added with + ADD DRUM
 
@@ -161,6 +169,7 @@ namespace ggui
         juce::TextButton matchBuild { "MATCH BUILD" }, useOnBuild { "USE ON BUILD" };
         juce::OwnedArray<juce::TextButton> grooveChips;
         IconButton play { "play", Icon::play, Icon::stop, true };
+        juce::TextButton halfTime { "HALF TIME" }, doubleTime { "DOUBLE TIME" };   // the pattern itself, in half / double time
         juce::TextButton addDrum { "+ ADD DRUM" }, undo { "UNDO" }, reset { "RESET" }, saveMine { "SAVE AS MY GROOVE" },
                          myChip { "MY GROOVES" }, nameOk { "SAVE" }, nameReplace { "SAVE & REPLACE ON BUILD" },
                          nameCancel { "CANCEL" };

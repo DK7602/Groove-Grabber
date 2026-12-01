@@ -104,7 +104,14 @@ public:
     // changes wait (with the song) until saved: a built-in groove keeps them as your edit for this song; one of
     // your grooves keeps them until SAVE (saveGrooveChanges) or SAVE AS COPY. The saved hits again clear them.
     void editGroove (const juce::String& id, std::vector<gg::GrooveHit> hits);
-    void editGroove (const juce::String& id, std::vector<gg::GrooveHit> hits, float swing);
+    void editGroove (const juce::String& id, std::vector<gg::GrooveHit> hits, float swing, int bars = 0);   // bars 0: as it is now
+    void setGrooveBars (const juce::String& id, int bars);       // SAUCE's - BAR / + BAR (1 .. gg::maxBars)
+    bool setGrooveFeel (const juce::String& id, int feel);       // SAUCE's HALF TIME (-1) / DOUBLE TIME (1); false: too long for it
+    // BUILD's TIME: HALF (-1) / NORMAL (0) / DOUBLE (1): how BUILD's groove plays and exports (the pattern stays as it is)
+    void setTimeFeel (int feel);
+    int getTimeFeel() const noexcept               { return timeFeel; }
+    std::shared_ptr<const gg::Groove> buildGroove() const;      // BUILD's groove as it plays (with the TIME feel)
+    void playBuildGroove();                                      // the player back on BUILD's groove (leaving SAUCE)
     void setGrooveSwing (const juce::String& id, float swing);   // 0 = straight .. 0.5 = a full triplet (SAUCE's SWING)
     void resetGroove (const juce::String& id);
 
@@ -181,6 +188,8 @@ private:
     std::array<gg::PlayableKit::Ptr, 4> playables;
     std::atomic<int> renderGeneration { 0 };
     std::optional<gg::ImportedSong> offeredImport;
+    int timeFeel = 0;
+    std::shared_ptr<const gg::Groove> feelGroove;                // BUILD's groove in half / double time, while it plays
     juce::String importedDrumsId;
     std::atomic<bool> importing { false };
     std::atomic<double> hostBpm { 0.0 };

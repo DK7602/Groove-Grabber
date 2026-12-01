@@ -307,7 +307,8 @@ void GrooveGrabberProcessor::setGrooveId (const juce::String& wanted)
     const auto id = gg::mygrooves::isMine (wanted) && gg::mygrooves::find (wanted) == nullptr ? firstGroove() : wanted;
     grooveId = id;
     const auto g = getGroove (id);
-    player.setGroove (g.get());
+    if (sauceShowing) player.setGroove (g.get());       // (SAUCE plays patterns as they are)
+    else playBuildGroove();
     player.setSwing (g->swing);
     notify();
 }
@@ -342,21 +343,64 @@ void GrooveGrabberProcessor::setGrooveSwing (const juce::String& id, float swing
     if (const auto* playing = player.getGroove(); playing != nullptr && playing->id == id) player.setSwing (getGroove (id)->swing);
 }
 
-void GrooveGrabberProcessor::editGroove (const juce::String& id, std::vector<gg::GrooveHit> hits, float swing)
+void GrooveGrabberProcessor::editGroove (const juce::String& id, std::vector<gg::GrooveHit> hits, float swing, int bars)
 {
+    bars = juce::jlimit (1, gg::maxBars, bars > 0 ? bars : getGroove (id)->bars);      // (0: the length it has now)
     // what the change is made to: one of your grooves as it's saved (the change waits, with the song, until you
     // SAVE it, so the saved groove never changes behind your back), or a built-in groove
     std::shared_ptr<const gg::Groove> base;
     if (gg::mygrooves::isMine (id)) base = gg::mygrooves::find (id);
     else if (gg::grooveFor (id).id == id) base = std::shared_ptr<const gg::Groove> (std::shared_ptr<const gg::Groove>(), &gg::grooveFor (id));
     if (base == nullptr) return;
+    hits.erase (std::remove_if (hits.begin(), hits.end(), [bars] (const gg::GrooveHit& h) { return h.beat >= bars * 4.0 - 1.0e-6; }), hits.end());
     gg::sortHits (hits);
     swing = juce::jlimit (0.0f, 0.5f, swing);
-    if (gg::sameHits (hits, base->hits) && std::abs (swing - base->swing) < 1.0e-4f) { resetGroove (id); return; }
+    if (gg::sameHits (hits, base->hits) && std::abs (swing - base->swing) < 1.0e-4f && bars == base->bars) { resetGroove (id); return; }
     auto g = std::make_shared<gg::Groove> (*base);
     g->hits = std::move (hits);
     g->swing = swing;
+    g->bars = bars;
     swapGroove (id, std::move (g));
+}
+
+void GrooveGrabberProcessor::setGrooveBars (const juce::String& id, int bars)
+{
+    const auto g = getGroove (id);
+    const auto r = gg::withBars (*g, bars);
+    editGroove (id, r.hits, g->swing, r.bars);
+}
+
+bool GrooveGrabberProcessor::setGrooveFeel (const juce::String& id, int feel)
+{
+    const auto g = getGroove (id);
+    if (feel == 0 || (feel < 0 && g->bars * 2 > gg::maxBars)) return false;
+    const auto r = gg::withTimeFeel (*g, feel);
+    editGroove (id, r.hits, g->swing, r.bars);
+    return true;
+}
+
+std::shared_ptr<const gg::Groove> GrooveGrabberProcessor::buildGroove() const
+{
+    const auto g = getGroove (grooveId);
+    if (timeFeel == 0) return g;
+    return std::make_shared<const gg::Groove> (gg::withTimeFeel (*g, timeFeel));
+}
+
+void GrooveGrabberProcessor::playBuildGroove()
+{
+    if (feelGroove != nullptr) retireGroove (std::move (feelGroove));
+    feelGroove = nullptr;
+    if (timeFeel != 0) feelGroove = buildGroove();
+    player.setGroove (feelGroove != nullptr ? feelGroove.get() : getGroove (grooveId).get());
+}
+
+void GrooveGrabberProcessor::setTimeFeel (int feel)
+{
+    feel = juce::jlimit (-1, 1, feel);
+    if (feel == timeFeel) return;
+    timeFeel = feel;
+    if (! sauceShowing) playBuildGroove();
+    notify();
 }
 
 void GrooveGrabberProcessor::resetGroove (const juce::String& id)
@@ -395,7 +439,10 @@ void GrooveGrabberProcessor::repointPlayer (const juce::String& id)
 {
     // whatever is playing this groove plays its current version (BUILD's preview, or a pattern on SAUCE)
     if (const auto* playing = player.getGroove(); playing != nullptr && playing->id == id)
-        player.setGroove (getGroove (id).get());
+    {
+        if (feelGroove != nullptr && playing == feelGroove.get()) playBuildGroove();     // (BUILD's, in half / double time)
+        else player.setGroove (getGroove (id).get());
+    }
 }
 
 juce::String GrooveGrabberProcessor::saveMyGroove (const juce::String& fromId, const juce::String& name, gg::Genre genre, const juce::String& styleId)
@@ -454,7 +501,7 @@ bool GrooveGrabberProcessor::saveGrooveChanges (const juce::String& id)
     const auto it = grooveEdits.find (id);
     if (! gg::mygrooves::isMine (id) || it == grooveEdits.end()) return false;
     auto hits = it->second->hits;
-    auto old = gg::mygrooves::update (id, std::move (hits), it->second->swing, kitOnSauce());   // (its own kit stays)
+    auto old = gg::mygrooves::update (id, std::move (hits), it->second->swing, it->second->bars, kitOnSauce());   // (its own kit stays)
     if (old == nullptr) return false;
     retireGroove (std::move (old));
     swapGroove (id, nullptr);                      // no changes waiting any more: it plays the saved groove
@@ -946,7 +993,7 @@ double GrooveGrabberProcessor::hearFxInTime (const juce::String& path, gg::fx::T
 {
     const double sr = player.getSampleRate() > 0 ? player.getSampleRate() : 44100.0;
     const double bpm = songBpm();
-    auto groove = getGroove (grooveId);
+    auto groove = buildGroove();                     // (as BUILD plays it: half / double time too)
     std::optional<gg::Kit> kit;
     if (auto* k = getActiveKit(); k != nullptr && k->isValid()) kit = *k;
     const float swing = player.getSwing();
@@ -1085,13 +1132,17 @@ juce::String GrooveGrabberProcessor::makeState()
     // the hits as 1.0.9 to 1.0.18 wrote them (so those versions still read a song saved here), the swing beside them
     auto* edits = new juce::DynamicObject();
     auto* swings = new juce::DynamicObject();
+    auto* barCounts = new juce::DynamicObject();
     for (const auto& [id, g] : grooveEdits)
     {
         edits->setProperty (id, gg::hitsToVar (g->hits));
         swings->setProperty (id, (double) g->swing);
+        barCounts->setProperty (id, g->bars);
     }
     o->setProperty ("grooveEdits", juce::var (edits));
     o->setProperty ("grooveSwing", juce::var (swings));
+    o->setProperty ("grooveBars", juce::var (barCounts));      // (1.0.35: - BAR / + BAR, half / double time)
+    o->setProperty ("timeFeel", timeFeel);
     auto* purposed = new juce::DynamicObject();
     for (const auto& [id, tips] : coachOnPurpose)
     {
@@ -1152,16 +1203,23 @@ void GrooveGrabberProcessor::applyState (const juce::String& text)
                 if (gg::mygrooves::isMine (id) && mine == nullptr) continue;
                 const auto& original = mine != nullptr ? *mine : gg::grooveFor (id);
                 if (original.id != id) continue;
+                // its length ("grooveBars", 1.0.35; before that, the original's)
+                int bars = original.bars;
+                const auto bv = v["grooveBars"][prop.name];
+                if (bv.isInt() || bv.isInt64() || bv.isDouble()) bars = juce::jlimit (1, gg::maxBars, (int) bv);
+                auto sized = original;
+                sized.bars = bars;
                 // the hits, and the swing beside them in "grooveSwing" (songs from before 1.0.19 have none: the original's)
-                auto hits = gg::hitsFromVar (prop.value, original);
+                auto hits = gg::hitsFromVar (prop.value, sized);
                 float swing = original.swing;
                 const auto sv = v["grooveSwing"][prop.name];
                 if (sv.isDouble() || sv.isInt() || sv.isInt64())
                     if (const double d = sv; std::isfinite (d)) swing = (float) juce::jlimit (0.0, 0.5, d);
-                if (gg::sameHits (hits, original.hits) && std::abs (swing - original.swing) < 1.0e-4f) continue;
+                if (gg::sameHits (hits, original.hits) && std::abs (swing - original.swing) < 1.0e-4f && bars == original.bars) continue;
                 auto g = std::make_shared<gg::Groove> (original);
                 g->hits = std::move (hits);
                 g->swing = swing;
+                g->bars = bars;
                 restored[id] = std::move (g);
             }
         const auto now = juce::Time::getMillisecondCounter();
@@ -1187,6 +1245,7 @@ void GrooveGrabberProcessor::applyState (const juce::String& text)
         for (int i = 0; i < juce::jmin (gg::numBankSlots, bank->size()); ++i)
             if ((*bank)[i].isObject()) songFx[(size_t) i] = gg::SlotState::fromVar ((*bank)[i]);
     pushSongFx();
+    timeFeel = juce::jlimit (-1, 1, (int) v.getProperty ("timeFeel", 0));        // (before the groove: it plays that way)
     setGrooveId (v.getProperty ("groove", "boombap1").toString());
     player.setSwing ((float) (double) v.getProperty ("swing", (double) player.getSwing()));
     player.setVolume ((float) (double) v.getProperty ("volume", 0.9));

@@ -36,7 +36,7 @@ namespace gg::mygrooves
     // couldn't be written)
     juce::String save (const Groove&, const juce::String& name, Genre, const juce::String& styleId, const Kit* kit = nullptr);
     // its changes saved (returns the old version); a groove with no kit kept yet keeps `kitIfNone`, its own stays
-    std::shared_ptr<const Groove> update (const juce::String& id, std::vector<GrooveHit> hits, float swing,
+    std::shared_ptr<const Groove> update (const juce::String& id, std::vector<GrooveHit> hits, float swing, int bars = 0,
                                           const Kit* kitIfNone = nullptr);
     std::shared_ptr<const Groove> rename (const juce::String& id, const juce::String& name);       // returns the old version
     std::shared_ptr<const Groove> remove (const juce::String& id);                                // returns what was removed
