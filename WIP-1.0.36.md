@@ -18,4 +18,4 @@ Design
 Checklist
 - [x] core (Groove, player, MIDI, My Grooves) + engine tests
 - [x] processor (edits, state) + SAUCE UI + screen tests + screenshots
-- [ ] manual, CLAUDE.md, version 1.0.36, host test, release, CI
+- [x] manual, CLAUDE.md, version 1.0.36, host test, release, CI
