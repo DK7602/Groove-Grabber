@@ -104,7 +104,9 @@ public:
     // changes wait (with the song) until saved: a built-in groove keeps them as your edit for this song; one of
     // your grooves keeps them until SAVE (saveGrooveChanges) or SAVE AS COPY. The saved hits again clear them.
     void editGroove (const juce::String& id, std::vector<gg::GrooveHit> hits);
-    void editGroove (const juce::String& id, std::vector<gg::GrooveHit> hits, float swing, int bars = 0);   // bars 0: as it is now
+    // bars 0 / halfSpeed -1: as they are now
+    void editGroove (const juce::String& id, std::vector<gg::GrooveHit> hits, float swing, int bars = 0, int halfSpeed = -1);
+    void setGrooveHalfSpeed (const juce::String& id, bool on);   // SAUCE's HALF SPEED: each step plays as an 8th
     void setGrooveBars (const juce::String& id, int bars);       // SAUCE's - BAR / + BAR (1 .. gg::maxBars)
     bool setGrooveFeel (const juce::String& id, int feel);       // SAUCE's HALF TIME (-1) / DOUBLE TIME (1); false: too long for it
     // BUILD's TIME: HALF (-1) / NORMAL (0) / DOUBLE (1): how BUILD's groove plays and exports (the pattern stays as it is)

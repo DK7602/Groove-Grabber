@@ -32,6 +32,7 @@ namespace gg::mygrooves
             o->setProperty ("bars", e.groove->bars);
             o->setProperty ("swing", (double) e.groove->swing);
             o->setProperty ("swingEighths", e.groove->swingEighths);
+            if (e.groove->halfSpeed) o->setProperty ("halfSpeed", true);
             o->setProperty ("hits", hitsToVar (e.groove->hits));
             if (e.kit != nullptr) o->setProperty ("kit", e.kit->toVar());
             return juce::var (o);
@@ -52,6 +53,7 @@ namespace gg::mygrooves
             const double swing = v.getProperty ("swing", 0.0);
             g->swing = std::isfinite (swing) ? (float) juce::jlimit (0.0, (double) maxSwing, swing) : 0.0f;
             g->swingEighths = (bool) v.getProperty ("swingEighths", false);
+            g->halfSpeed = (bool) v.getProperty ("halfSpeed", false);
             g->hits = hitsFromVar (v["hits"], *g);
             e.groove = std::move (g);
             e.genre = genreFromId (v["genre"].toString());
@@ -197,7 +199,8 @@ namespace gg::mygrooves
         return id;
     }
 
-    std::shared_ptr<const Groove> update (const juce::String& id, std::vector<GrooveHit> hits, float swing, int bars, const Kit* kitIfNone)
+    std::shared_ptr<const Groove> update (const juce::String& id, std::vector<GrooveHit> hits, float swing, int bars, const Kit* kitIfNone,
+                                          int halfSpeed)
     {
         auto& s = store();
         const juce::ScopedLock sl (s.lock);
@@ -210,6 +213,7 @@ namespace gg::mygrooves
         g->hits = std::move (hits);
         g->swing = juce::jlimit (0.0f, 0.5f, swing);
         if (bars > 0) g->bars = juce::jlimit (1, maxBars, bars);
+        if (halfSpeed >= 0) g->halfSpeed = halfSpeed > 0;
         e->groove = std::move (g);
         if (e->kit == nullptr) e->kit = keptKit (kitIfNone);       // its original kit stays; one saved before 1.0.29 gets one
         write (*e);

@@ -20,8 +20,14 @@ namespace gg
         int bars = 2;
         float swing = 0;
         bool swingEighths = false;       // swing moves the off-beat 8ths (a shuffle), not the 16ths
+        // HALF SPEED (1.0.36): each step plays as an 8th, not a 16th (a beat written on a half-time grid), so the
+        // pattern takes twice as long at the tempo. The hits stay where the grid has them (grid beats); the
+        // player, the MIDI and the export stretch them.
+        bool halfSpeed = false;
         std::vector<GrooveHit> hits;     // sorted by time, swing NOT applied
-        double lengthBeats() const noexcept   { return bars * 4.0; }
+        double lengthBeats() const noexcept   { return bars * 4.0; }                        // on the grid
+        double speedFactor() const noexcept   { return halfSpeed ? 2.0 : 1.0; }             // grid beats -> played beats
+        double playedBeats() const noexcept   { return lengthBeats() * speedFactor(); }     // how long it plays
     };
 
     const std::vector<Groove>& allGrooves();

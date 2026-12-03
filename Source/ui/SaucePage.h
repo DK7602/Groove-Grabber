@@ -111,6 +111,7 @@ namespace ggui
         void clickDoubleTime()                        { if (doubleTime.onClick) doubleTime.onClick(); }
         bool canHalfTime() const                      { return halfTime.isEnabled(); }
         void clickUndo()                              { if (undo.onClick) undo.onClick(); }
+        void clickHalfSpeed()                         { if (halfSpeed.onClick) halfSpeed.onClick(); }
         void playFrom (double beat);                  // the timeline: the playhead goes there and plays from there
         void coachMyBeat();                           // COACH MY BEAT: the report in the bottom panel
         bool canCoach() const;                        // a pattern you changed, BLANK, or one of MY GROOVES
@@ -156,7 +157,7 @@ namespace ggui
         int lastBuildGenre = -99, lastBuildStyle = -99, lastBuildEra = -99;
         juce::StringArray grooveIds;
         juce::String myShown;                         // one of my grooves, when it's the one shown
-        struct Snapshot { std::vector<gg::GrooveHit> hits; float swing = 0; int bars = 0; };
+        struct Snapshot { std::vector<gg::GrooveHit> hits; float swing = 0; int bars = 0; bool halfSpeed = false; };
         std::map<juce::String, std::vector<Snapshot>> undoSteps;                      // this session's, per groove
         std::map<juce::String, std::vector<gg::Slot>> addedLanes;                     // drums added with + ADD DRUM
 
@@ -170,6 +171,7 @@ namespace ggui
         juce::OwnedArray<juce::TextButton> grooveChips;
         IconButton play { "play", Icon::play, Icon::stop, true };
         juce::TextButton halfTime { "HALF TIME" }, doubleTime { "DOUBLE TIME" };   // the pattern itself, in half / double time
+        juce::TextButton halfSpeed { "HALF SPEED" };                                // each step an 8th (lit while it's on)
         juce::TextButton addDrum { "+ ADD DRUM" }, undo { "UNDO" }, reset { "RESET" }, saveMine { "SAVE AS MY GROOVE" },
                          myChip { "MY GROOVES" }, nameOk { "SAVE" }, nameReplace { "SAVE & REPLACE ON BUILD" },
                          nameCancel { "CANCEL" };
@@ -196,6 +198,7 @@ namespace ggui
         DocView doc;
         juce::Viewport docView;
         juce::Rectangle<int> leftArea, factsArea, legendArea, buildItArea, followArea, patternArea, patternHeader, editBar, dragArea, sauceArea, sauceTitle;
+        juce::Rectangle<int> timeBar;                 // over the edit row: SWING, HALF TIME, DOUBLE TIME, HALF SPEED
         bool updating = false, dragging = false, dropHover = false;
     };
 }

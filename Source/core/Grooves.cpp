@@ -391,18 +391,19 @@ namespace gg
         seq.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0);
         seq.addEvent (juce::MidiMessage::textMetaEvent (3, "Groove Grabber - " + g.name), 0);
         seq.addEvent (juce::MidiMessage::textMetaEvent (1, midiDrumsTag), 0);
+        const double k = g.speedFactor();          // (half speed: each step an 8th)
         for (int rep = 0; rep < times; ++rep)
             for (auto& h : g.hits)
             {
                 const int note = mainNoteForSlot (h.slot);
                 if (note < 0) continue;
-                const double beat = rep * g.lengthBeats() + swungBeat (h.beat, swing, g.swingEighths);
+                const double beat = rep * g.playedBeats() + swungBeat (h.beat, swing, g.swingEighths) * k;
                 const double t = beat * ppq;
                 const auto vel = (juce::uint8) juce::jlimit (1, 127, (int) std::round (h.velocity * 118.0f + 6.0f));
                 seq.addEvent (juce::MidiMessage::noteOn (1, note, vel), t);
                 seq.addEvent (juce::MidiMessage::noteOff (1, note), t + ppq / 8.0);
             }
-        seq.addEvent (juce::MidiMessage::endOfTrack(), times * g.lengthBeats() * ppq);
+        seq.addEvent (juce::MidiMessage::endOfTrack(), times * g.playedBeats() * ppq);
         seq.updateMatchedPairs();
 
         juce::MidiFile mf;
