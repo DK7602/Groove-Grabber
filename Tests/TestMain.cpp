@@ -1899,6 +1899,48 @@ namespace
             }
         }
         check (allOnGrid, "half and double time stay on the grid (a step holds 1, 2 or 3 hits), for every built-in groove");
+
+        // HALF SPEED: each step plays as an 8th. The MIDI puts the hits twice as far apart; the player takes twice as
+        // long over each step, and its playhead stays on the grid's steps
+        {
+            gg::Groove hs = beat;
+            hs.halfSpeed = true;
+            const auto midi = gg::grooveToMidi (hs, 140, 0.0f, 1);
+            juce::MemoryInputStream in (midi, false);
+            juce::MidiFile mf;
+            std::vector<double> snareBeats;
+            double end = 0;
+            if (mf.readFrom (in))
+                for (int t = 0; t < mf.getNumTracks(); ++t)
+                    for (const auto* e : *mf.getTrack (t))
+                    {
+                        if (e->message.isNoteOn() && e->message.getNoteNumber() == gg::mainNoteForSlot (S::snare))
+                            snareBeats.push_back (e->message.getTimeStamp() / mf.getTimeFormat());
+                        if (e->message.isEndOfTrackMetaEvent()) end = juce::jmax (end, e->message.getTimeStamp() / mf.getTimeFormat());
+                    }
+            check (snareBeats == std::vector<double> { 2.0, 6.0 } && std::abs (end - 8.0) < 1e-6 && std::abs (hs.playedBeats() - 8.0) < 1e-9,
+                   "HALF SPEED: the MIDI has the snare on 3 of each bar (steps as 8ths), 1 bar of steps = 2 bars");
+            auto beatAfter = [] (const gg::Groove& g, double seconds, double seekTo)
+            {
+                gg::KitPlayer player;
+                player.prepare (44100.0, 512);
+                player.setFollowHost (false);
+                player.setGroove (&g);
+                player.setTempo (120.0);
+                player.setGroovePlaying (true);
+                juce::AudioBuffer<float> buf (2, 512);
+                juce::MidiBuffer none;
+                buf.clear();
+                player.process (buf, none, {});          // (the start)
+                if (seekTo >= 0) player.seekGroove (seekTo);
+                for (int done = 0; done < (int) (seconds * 44100.0); done += 512) { buf.clear(); player.process (buf, none, {}); }
+                return player.getGrooveBeat();
+            };
+            const double normal = beatAfter (beat, 1.0, -1), half = beatAfter (hs, 1.0, -1), seeked = beatAfter (hs, 0.5, 2.0);
+            check (std::abs (normal - 2.0) < 0.05 && std::abs (half - 1.0) < 0.05 && std::abs (seeked - 2.5) < 0.05,
+                   "HALF SPEED: the player moves through the steps at half speed (" + juce::String (normal, 2) + " / " + juce::String (half, 2)
+                   + " grid beats in a second at 120), and a seek lands on the step asked (" + juce::String (seeked, 2) + ")");
+        }
     }
 
     void testSongAnalysis()

@@ -906,6 +906,37 @@ int runScreenshots (const juce::File& outDir)
         expect (dbl->bars == orig.bars && snares (*dbl) >= snares (orig) * 2 - 1, "SAUCE: DOUBLE TIME, the same bars, the snares twice as often");
         sauce.clickUndo();
         expect (! p.isGrooveEdited (id), "SAUCE: UNDO takes half / double time back");
+        // HALF SPEED: each step an 8th; the grid stays as it is, the count reads 1 & 2 &
+        sauce.clickHalfSpeed();
+        pump (200);
+        save (*ed, outDir.getChildFile ("sauce-halfspeed.png"));
+        const bool halfOn = p.getGroove (id)->halfSpeed && p.isGrooveEdited (id) && gg::sameHits (p.getGroove (id)->hits, orig.hits)
+                            && std::abs (p.getGroove (id)->playedBeats() - orig.lengthBeats() * 2) < 1e-9;
+        juce::MemoryBlock hsState;
+        p.getStateInformation (hsState);
+        bool hsKept = false;
+        {
+            GrooveGrabberProcessor q;
+            q.setStateInformation (hsState.getData(), (int) hsState.getSize());
+            pump (200);
+            hsKept = q.getGroove (id)->halfSpeed;
+        }
+        sauce.clickBars (orig.bars + 1);                 // (other changes keep it)
+        const bool hsStays = p.getGroove (id)->halfSpeed && p.getGroove (id)->bars == orig.bars + 1;
+        sauce.clickUndo();
+        sauce.clickUndo();
+        expect (halfOn && hsKept && hsStays && ! p.isGrooveEdited (id),
+                "SAUCE: HALF SPEED plays each step as an 8th (the steps as they are), saved with the song, kept through other changes; UNDO");
+        sauce.clickHalfSpeed();
+        sauce.startNaming();
+        sauce.finishNaming (true, "Half Speed Bounce");
+        pump (200);
+        const auto hsMine = sauce.getGrooveId();
+        expect (gg::mygrooves::find (hsMine) != nullptr && gg::mygrooves::find (hsMine)->halfSpeed, "SAVE AS MY GROOVE keeps HALF SPEED");
+        p.deleteMyGroove (hsMine);
+        sauce.openGroove (id);
+        pump (200);
+        if (p.isGrooveEdited (id)) p.resetGroove (id);
         // kept with the song, and in MY GROOVES
         sauce.clickBars (gg::maxBars);
         juce::MemoryBlock state;

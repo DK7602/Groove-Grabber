@@ -158,7 +158,8 @@ namespace gg
     void KitPlayer::seekGroove (double beat)
     {
         beat = std::isfinite (beat) ? juce::jlimit (0.0, 1000.0, beat) : 0.0;
-        seekTo = beat;
+        const auto* g = groove.load();
+        seekTo = beat * (g != nullptr ? g->speedFactor() : 1.0);     // (a grid beat; time runs twice as long at half speed)
         displayBeat = beat;          // (the playhead moves right away)
     }
 
@@ -266,6 +267,11 @@ namespace gg
     {
         const auto* g = groove.load();
         if (g == nullptr || g->hits.empty()) return;
+        // in the groove's own beats: half speed plays each grid beat over two beats of time
+        const double k = g->speedFactor();
+        beatStart /= k;
+        beatEnd /= k;
+        samplesPerBeat *= k;
         const double len = g->lengthBeats();
         const float sw = swing.load();
 
@@ -338,7 +344,8 @@ namespace gg
                 const double start = host.ppq;
                 const double end = start + n / spb;
                 scheduleGroove (start, end, n, spb);
-                displayBeat = start;
+                const auto* g = groove.load();
+                displayBeat = start / (g != nullptr ? g->speedFactor() : 1.0);
             }
             else
             {
@@ -348,9 +355,9 @@ namespace gg
                 const double end = internalBeat + n / spb;
                 scheduleGroove (internalBeat, end, n, spb);
                 internalBeat = end;
-                if (const auto* g = groove.load())
-                    if (internalBeat > g->lengthBeats() * 1000.0) internalBeat = std::fmod (internalBeat, g->lengthBeats());
-                displayBeat = internalBeat;
+                const auto* g = groove.load();
+                if (g != nullptr && internalBeat > g->playedBeats() * 1000.0) internalBeat = std::fmod (internalBeat, g->playedBeats());
+                displayBeat = internalBeat / (g != nullptr ? g->speedFactor() : 1.0);     // (where it is on the grid)
             }
         }
         wasHostPlaying = hostPlay;
