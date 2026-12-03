@@ -1,5 +1,5 @@
 // GGTests --tutorial DIR: walks through Groove Grabber the way a new user would (add a drum folder, describe the
-// song, import a song, generate, hear and shape a kit, export, SAUCE (bars, half time), MY GROOVES, COACH MY BEAT, FX,
+// song, import a song, generate, hear and shape a kit, export, SAUCE (bars, half time, half speed), MY GROOVES, COACH MY BEAT, FX,
 // MY KITS, the manual) and saves
 // each step as a picture of the real window, with where the things to point at are, plus a beat the first kit
 // plays. tools/tutorial/make_video.py turns them into the video tutorial.
@@ -722,6 +722,18 @@ int runTutorial (const juce::File& outDir)
         pumpFor (250);
         markSauce();
         cap.snap ("sauce-unhalf");
+        // HALF SPEED: each step an 8th (the steps stay put, the count reads 1 & 2 &), then off again
+        cap.mark ("halfSpeed", button (sauce, "HALF SPEED"));
+        sauce.clickHalfSpeed();
+        pumpFor (250);
+        markSauce();
+        cap.mark ("halfSpeed", button (sauce, "HALF SPEED"));
+        cap.snap ("sauce-halfspeed");
+        sauce.clickHalfSpeed();
+        pumpFor (250);
+        markSauce();
+        cap.mark ("halfSpeed", button (sauce, "HALF SPEED"));
+        cap.snap ("sauce-speedoff");
     }
 
     // SAVE AS MY GROOVE
