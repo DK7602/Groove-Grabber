@@ -1,4 +1,5 @@
 #include "SaucePage.h"
+#include <set>
 #include "core/Daws.h"
 #include "core/Settings.h"
 #include "core/MyGrooves.h"
@@ -176,6 +177,14 @@ namespace ggui
                                          && geo.view.contains (e.position))
         {
             pressedLabel = juce::jlimit (0, (int) lanes.size() - 1, (int) ((e.position.y - geo.area.getY()) / geo.laneH));
+            if (e.mods.isPopupMenu() && onLaneMenu)
+            {
+                const auto slot = lanes[(size_t) pressedLabel];
+                pressedLabel = -1;
+                repaint();
+                onLaneMenu (slot);
+                return;
+            }
             auditionLane (pressedLabel);
             repaint();
             return;
@@ -338,7 +347,15 @@ namespace ggui
                 const int note = gg::mainNoteForSlot (slot);
                 const auto name = slot == gg::Slot::bass808 ? juce::String ("808") : gg::slotName (slot);
                 g.drawFittedText (name, label.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
-                if (noteNamer && note >= 0 && labelW > 110.0f)
+                const auto hint = laneHint ? laneHint (slot) : juce::String();
+                if (hint.isNotEmpty() && labelW > 110.0f)
+                {
+                    // a sound this kit hasn't got: what plays instead, or that it's silent
+                    g.setFont (uiFont (11.5f, false));
+                    g.setColour (hint.startsWith ("plays") ? p.orange.withAlpha (0.9f) : p.red.withAlpha (0.85f));
+                    g.drawFittedText (hint, label.toNearestInt(), juce::Justification::centredRight, 1, 0.7f);
+                }
+                else if (noteNamer && note >= 0 && labelW > 110.0f)
                 {
                     g.setFont (uiFont (12.0f, false));
                     g.setColour (p.faint);
@@ -552,6 +569,8 @@ namespace ggui
             showGroove();
         };
         addAndMakeVisible (halfSpeed);
+        grid.onLaneMenu = [this] (gg::Slot s) { showLaneMenu (s); };
+        grid.laneHint = [this] (gg::Slot s) { return laneHintFor (s); };
         grid.onBars = [this] (int bars)
         {
             const auto id = currentId();
@@ -1201,6 +1220,82 @@ namespace ggui
         return lanes;
     }
 
+    juce::String SaucePage::laneHintFor (gg::Slot s) const
+    {
+        // only when this kit hasn't got the sound: what plays in its place (FX 4 -> FX 2), or that it's silent
+        const auto* k = const_cast<GrooveGrabberProcessor&> (proc).kitOnSauce();
+        if (k == nullptr || (k->hasPad (s) && ! (*k)[s].isEmpty())) return {};
+        if (k->hasPad (s) && ! gg::isSecondSound (s)) return "no sound";
+        const auto f = k->soundingSlot (s);
+        if (f == gg::Slot::count) return "no sound";
+        return "plays " + (f == gg::Slot::bass808 ? juce::String ("808") : gg::slotName (f));
+    }
+
+    void SaucePage::showLaneMenu (gg::Slot from)
+    {
+        const auto id = currentId();
+        if (id.isEmpty()) return;
+        const auto* k = const_cast<GrooveGrabberProcessor&> (proc).kitOnSauce();
+        int used = 0;
+        for (const auto& h : proc.getGroove (id)->hits) used += h.slot == from ? 1 : 0;
+        const auto name = from == gg::Slot::bass808 ? juce::String ("808") : gg::slotName (from);
+        juce::PopupMenu to, m;
+        // the drums this kit has a sound on (what plays them now first, when the row falls back to it)
+        const auto falls = k != nullptr ? k->soundingSlot (from) : gg::Slot::count;
+        std::vector<gg::Slot> slots;
+        if (falls != gg::Slot::count && falls != from) slots.push_back (falls);
+        for (auto s : addableSlots())
+            if (s != from && s != falls && (k == nullptr || ! (*k)[s].isEmpty())) slots.push_back (s);
+        for (size_t i = 0; i < slots.size(); ++i)
+        {
+            const auto n = slots[i] == gg::Slot::bass808 ? juce::String ("808") : gg::slotName (slots[i]);
+            to.addItem (100 + (int) i, n + (slots[i] == falls ? "   (what plays it on this kit now)" : juce::String()));
+        }
+        m.addSectionHeader (name.toUpperCase() + (used > 0 ? "  (" + juce::String (used) + (used == 1 ? " HIT)" : " HITS)") : juce::String()));
+        m.addItem (1, "Hear it");
+        m.addSubMenu ("Move its hits to...", to, used > 0 && ! slots.empty());
+        m.addItem (2, "Clear this row", used > 0);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&grid),
+                         [this, from, slots, safe = juce::Component::SafePointer<SaucePage> (this)] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            if (r == 1) { proc.player.trigger (gg::mainNoteForSlot (from), 0.9f); return; }
+            if (r == 2) { moveLane (from, gg::Slot::count); return; }
+            if (r >= 100 && r < 100 + (int) slots.size()) moveLane (from, slots[(size_t) r - 100]);
+        });
+    }
+
+    void SaucePage::moveLane (gg::Slot from, gg::Slot to)
+    {
+        const auto id = currentId();
+        if (id.isEmpty() || from == to) return;
+        const auto g = proc.getGroove (id);
+        // the target's steps stay as they are; the row's other hits move over as they are (a roll stays a roll)
+        std::set<int> taken;
+        for (const auto& h : g->hits) if (h.slot == to) taken.insert ((int) std::floor (h.beat * 4.0 + 1.0e-6));
+        std::vector<gg::GrooveHit> hits;
+        int moved = 0;
+        for (auto h : g->hits)
+        {
+            if (h.slot == from)
+            {
+                if (to == gg::Slot::count || taken.count ((int) std::floor (h.beat * 4.0 + 1.0e-6)) > 0) continue;
+                h.slot = to;
+                ++moved;
+            }
+            hits.push_back (h);
+        }
+        pushUndo();
+        if (to != gg::Slot::count)
+        {
+            auto& added = addedLanes[id];
+            if (std::find (added.begin(), added.end(), to) == added.end()) added.push_back (to);
+        }
+        proc.editGroove (id, std::move (hits));
+        showGroove();
+        juce::ignoreUnused (moved);
+    }
+
     std::vector<gg::Slot> SaucePage::addableSlots() const
     {
         // the drums of the kit you picked (all 32 pads of a 32-sound kit, the usual 17 before there are kits), then the
@@ -1435,7 +1530,9 @@ namespace ggui
         folder.createDirectory();
         const auto f = folder.getChildFile (gg::paths::safeFileName (styleName + " - " + g->name + (proc.isGrooveEdited (g->id) ? " (my edit)" : "")
                                                                      + " " + juce::String (bpm, 0) + " BPM", 80) + ".mid");
-        const auto midi = gg::grooveToMidi (*g, bpm, g->swing, 2);   // (a DAW places the notes by beat, at the song's tempo)
+        // (a DAW places the notes by beat, at the song's tempo; a sound the kit playing here has no pad file for goes on
+        // the note of what it falls back to)
+        const auto midi = gg::grooveToMidi (*g, bpm, g->swing, 2, const_cast<GrooveGrabberProcessor&> (proc).kitOnSauce());
         f.replaceWithData (midi.getData(), midi.getSize());
         return f;
     }

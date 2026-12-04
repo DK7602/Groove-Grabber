@@ -228,6 +228,32 @@ namespace gg
         }
     }
 
+    Slot fallbackSlot (Slot s) noexcept
+    {
+        switch (s)
+        {
+            case Slot::kick2:      return Slot::kick;
+            case Slot::bass808_2:  return Slot::bass808;
+            case Slot::snare2:     return Slot::snare;
+            case Slot::clap2:      return Slot::clap;
+            case Slot::rim2:       return Slot::rim;
+            case Slot::closedHat2: return Slot::closedHat;
+            case Slot::openHat2:   return Slot::openHat;
+            case Slot::crash2:     return Slot::crash;
+            case Slot::ride2:      return Slot::ride;
+            case Slot::tomLow2:    return Slot::tomLow;
+            case Slot::tomMid2:    return Slot::tomMid;
+            case Slot::tomHigh2:   return Slot::tomHigh;
+            case Slot::perc4:      return Slot::perc3;
+            case Slot::perc3:      return Slot::perc2;
+            case Slot::perc2:      return Slot::perc1;
+            case Slot::fx3:        return Slot::fx1;
+            case Slot::fx4:        return Slot::fx2;
+            case Slot::fx2:        return Slot::fx1;
+            default:               return Slot::count;
+        }
+    }
+
     bool isSecondSound (Slot s) noexcept
     {
         return (int) s >= (int) Slot::kick2 && (int) s <= (int) Slot::tomHigh2;

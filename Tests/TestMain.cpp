@@ -753,10 +753,12 @@ namespace
                 }
                 const auto ok = gg::Kit::fromVar (old);
                 check (ok.size == 17 && ok[gg::Slot::kick2].isEmpty() && ok.numFilled() == kits[0].numFilled(), "an older kit opens as 17 sounds");
-                // a 17-sound kit: Snare 2's pad plays the snare, a little quieter; nothing on note 58
+                // a 17-sound kit: Snare 2's pad plays the snare, a little quieter; note 58 (Kick 2, a bigger kit's) plays
+                // the kick (1.0.37: a sound the kit hasn't got falls back), the very same sound as note 36
                 auto pk = gg::buildPlayable (kits[0], 44100.0);
-                check (pk->pads[4] != nullptr && pk->pads[(size_t) (58 - gg::firstPadNote)] == nullptr && kits[0].padSound (gg::padLayout()[4]).slot == gg::Slot::snare,
-                       "17 sounds: Snare 2's pad plays the snare, note 58 is silent");
+                const auto kick2 = pk->pads[(size_t) (58 - gg::firstPadNote)], kick = pk->pads[0];
+                check (pk->pads[4] != nullptr && kick2 != nullptr && kick2 == kick && kits[0].padSound (gg::padLayout()[4]).slot == gg::Slot::snare,
+                       "17 sounds: Snare 2's pad plays the snare, note 58 (Kick 2) plays the kick");
             }
         }
 
@@ -1821,6 +1823,54 @@ namespace
 
     void testSongImport (const juce::File& dir);
 
+    // A smaller kit plays a bigger kit's pattern: a sound it hasn't got falls back (Kick 2 -> Kick, FX 4 -> FX 2...),
+    // in the pads and in the MIDI it hands out; pads it left empty on purpose stay silent
+    void testFallback()
+    {
+        section ("Second sounds fall back on a smaller kit");
+        using S = gg::Slot;
+        gg::Kit k;
+        k.size = 17;
+        for (auto s : { S::kick, S::snare, S::clap, S::rim, S::closedHat, S::openHat, S::fx1, S::fx2, S::perc1, S::tomLow })
+            k[s].path = "/x/" + gg::slotId (s) + ".wav";
+        check (k.soundingSlot (S::fx4) == S::fx2 && k.soundingSlot (S::fx3) == S::fx1 && k.soundingSlot (S::clap2) == S::clap
+               && k.soundingSlot (S::rim2) == S::rim && k.soundingSlot (S::openHat2) == S::openHat && k.soundingSlot (S::kick2) == S::kick
+               && k.soundingSlot (S::perc4) == S::perc1 && k.soundingSlot (S::crash2) == S::count && k.soundingSlot (S::bass808_2) == S::count,
+               "a 17-sound kit: FX 4 plays FX 2, FX 3 FX 1, Clap 2 the clap, Perc 4 the first perc; none for a sound it hasn't got either");
+        check (k.soundingSlot (S::perc2) == S::count && k.soundingSlot (S::fx2) == S::fx2 && k.soundingSlot (S::kick) == S::kick,
+               "its own empty pads stay silent (PERC 1: no Perc 2), its own sounds play");
+        const auto* fx4Pad = gg::padForNote (68);
+        const auto* snare2Pad = gg::padForNote (40);
+        check (fx4Pad != nullptr && snare2Pad != nullptr && k.padSound (*fx4Pad).slot == S::fx2 && ! k.padSound (*fx4Pad).shaped
+               && k.padSound (*snare2Pad).slot == S::snare && k.padSound (*snare2Pad).shaped,
+               "pad 68 (FX 4) plays FX 2; Snare 2's stand-in is as before (the snare, a little quieter)");
+        gg::Kit big = k;
+        big.size = 32;
+        big[S::fx4].path = "/x/fx4.wav";
+        check (big.soundingSlot (S::fx4) == S::fx4 && big.soundingSlot (S::fx3) == S::count,
+               "a 32-sound kit plays its own FX 4; its FX 3 left empty (FX) stays silent");
+        // the MIDI: notes the kit's files don't cover go on what they fall back to
+        gg::Groove g;
+        g.bars = 1;
+        g.hits = { { 0.0, S::fx4, 1.0f }, { 1.0, S::clap2, 1.0f }, { 2.0, S::snare2, 1.0f }, { 3.0, S::kick, 1.0f } };
+        auto notesOf = [] (const juce::MemoryBlock& midi)
+        {
+            std::vector<int> n;
+            juce::MemoryInputStream in (midi, false);
+            juce::MidiFile mf;
+            if (mf.readFrom (in))
+                for (int t = 0; t < mf.getNumTracks(); ++t)
+                    for (const auto* e : *mf.getTrack (t))
+                        if (e->message.isNoteOn() && e->message.getTimeStamp() < mf.getTimeFormat() * 4.0 - 1) n.push_back (e->message.getNoteNumber());
+            std::sort (n.begin(), n.end());
+            return n;
+        };
+        check (notesOf (gg::grooveToMidi (g, 90, 0, 1, &k)) == std::vector<int> { 36, 39, 40, 57 }
+               && notesOf (gg::grooveToMidi (g, 90, 0, 1)) == std::vector<int> { 36, 40, 63, 68 }
+               && notesOf (gg::grooveToMidi (g, 90, 0, 1, &big)) == std::vector<int> { 36, 40, 63, 68 },
+               "the MIDI for a 17-sound kit puts FX 4 on FX 2's note and Clap 2 on the clap's (Snare 2 keeps its pad); a 32-sound kit's keeps them");
+    }
+
     // A pattern's length and feel: - BAR / + BAR, half time, double time
     void testBarsAndFeel()
     {
@@ -2171,6 +2221,7 @@ int main (int argc, char** argv)
     testDescriptions();
     testSauceAndDaws();
     testBarsAndFeel();
+    testFallback();
     testCoach();
     testFx();
     auto sounds = scanLibrary (expected);

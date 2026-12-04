@@ -6,6 +6,7 @@
 
 namespace gg
 {
+    struct Kit;
     struct GrooveHit
     {
         double beat;       // from the start of the groove (quarter notes)
@@ -44,7 +45,9 @@ namespace gg
     // listens to (the old GM drum channel 10 left Groove Agent silent on a plain MIDI track).
     // The file says which drum layout it uses, in a text event "drums: Groove Grabber's pads" (Song Savant writes
     // "drums: <its kit's drum map>" too), so a pattern dragged between the two apps lands on the right drums.
-    juce::MemoryBlock grooveToMidi (const Groove&, double bpm, float swing, int times = 2);
+    // With a kit: a sound that kit has no pad file for (a smaller kit's Kick 2, FX 4...) goes on the note of what it
+    // falls back to there, so the kit exported for your sampler plays every hit (Groove Grabber plays them that way).
+    juce::MemoryBlock grooveToMidi (const Groove&, double bpm, float swing, int times = 2, const Kit* kit = nullptr);
     inline constexpr const char* midiDrumsTag = "drums: Groove Grabber's pads";
 
     // A MIDI pattern dropped on SAUCE (from Song Savant, a DAW, or Groove Grabber itself), as a groove: each note

@@ -1,4 +1,5 @@
 #include "Grooves.h"
+#include "Kit.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <cmath>
 #include <map>
@@ -383,7 +384,7 @@ namespace gg
 
     int swingPercent (const Groove& g) noexcept   { return swingToPercent (g.swing); }
 
-    juce::MemoryBlock grooveToMidi (const Groove& g, double bpm, float swing, int times)
+    juce::MemoryBlock grooveToMidi (const Groove& g, double bpm, float swing, int times, const Kit* kit)
     {
         constexpr int ppq = 480;
         juce::MidiMessageSequence seq;
@@ -395,8 +396,11 @@ namespace gg
         for (int rep = 0; rep < times; ++rep)
             for (auto& h : g.hits)
             {
-                const int note = mainNoteForSlot (h.slot);
+                int note = mainNoteForSlot (h.slot);
                 if (note < 0) continue;
+                // (a sound the kit's exported files don't have: the note of what it falls back to)
+                if (kit != nullptr && ! isBankSlot (h.slot) && note - firstPadNote >= kit->padCount())
+                    if (const auto f = kit->soundingSlot (h.slot); f != Slot::count) note = mainNoteForSlot (f);
                 const double beat = rep * g.playedBeats() + swungBeat (h.beat, swing, g.swingEighths) * k;
                 const double t = beat * ppq;
                 const auto vel = (juce::uint8) juce::jlimit (1, 127, (int) std::round (h.velocity * 118.0f + 6.0f));
