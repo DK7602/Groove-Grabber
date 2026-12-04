@@ -18,4 +18,4 @@ Design
 Checklist
 - [x] core (fallback, padSound, renderPad, MIDI) + engine tests
 - [x] SAUCE (hint, menu, moveLane) + screen tests + screenshots
-- [ ] manual, CLAUDE.md, version 1.0.37, host test, release, CI, Song Savant message
+- [x] manual, CLAUDE.md, version 1.0.37, host test, release, CI, Song Savant message
