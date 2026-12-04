@@ -64,6 +64,10 @@ namespace gg
     bool slotIsOptional (Slot) noexcept;     // 808, perc, fx: depend on the kit's options
     Slot slotKind (Slot) noexcept;           // the first slot of its kind: Kick 2 -> Kick, Perc 4 -> Perc 1, FX 3 -> FX 1
     bool isSecondSound (Slot) noexcept;      // Kick 2, 808 2 ... Tom High 2 (a second sound of a kind the kit has)
+    // What a sound falls back to when the kit has none there (a smaller kit, or an empty pad): Kick 2 -> Kick, Clap 2
+    // -> Clap ... FX 3 -> FX 1, FX 4 -> FX 2 -> FX 1, Perc 4 -> Perc 3 -> Perc 2 -> Perc 1. Slot::count: nothing
+    // (a first sound, or a Song FX pad). (Snare 2 and the second toms have their PadDef stand-ins as well.)
+    Slot fallbackSlot (Slot) noexcept;
 
     // KIT SIZE: how many sounds a kit holds. 17 = one of each kind (the default), 23 = two kicks, 808s, snares,
     // closed and open hats and three FX, 32 = two of everything, four percussion and four FX.

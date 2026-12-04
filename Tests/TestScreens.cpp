@@ -958,6 +958,41 @@ int runScreenshots (const juce::File& outDir)
         expect (savedBars, "SAVE on one of MY GROOVES saves its new length");
         p.deleteMyGroove (mine);
 
+        // a bigger kit's pattern on a 17-sound kit: the rows it hasn't got say what plays instead; a row's hits move
+        // onto another drum (right-click its name), the target's own steps kept; UNDO; clear a row
+        {
+            using S = gg::Slot;
+            const auto* kit = p.kitOnSauce();
+            std::vector<gg::GrooveHit> hits = p.getGroove (id)->hits;
+            int clapSteps = 0, clapAt0 = 0;
+            for (const auto& h : hits) if (h.slot == S::clap) { ++clapSteps; clapAt0 += std::abs (h.beat - 1.0) < 1e-6 ? 1 : 0; }
+            hits.push_back ({ 1.0, S::clap2, 0.9f });            // (on a clap the pattern may already have)
+            hits.push_back ({ 7.0, S::clap2, 0.9f });
+            hits.push_back ({ 6.5, S::kick2, 0.8f });
+            p.editGroove (id, hits);
+            sauce.openGroove (id);
+            pump (300);
+            save (*ed, outDir.getChildFile ("sauce-fallback.png"));
+            const bool hints = kit != nullptr && kit->size == 17 && (kit->hasPad (S::clap) && ! (*kit)[S::clap].isEmpty())
+                               && sauce.laneHintFor (S::clap2) == "plays Clap" && sauce.laneHintFor (S::kick2) == "plays Kick"
+                               && sauce.laneHintFor (S::kick).isEmpty();
+            expect (hints, "SAUCE: rows a 17-sound kit hasn't got say what plays them (Clap 2: " + sauce.laneHintFor (S::clap2) + ")");
+            auto count = [&] (S slot) { int n = 0; for (const auto& h : p.getGroove (id)->hits) n += h.slot == slot ? 1 : 0; return n; };
+            const int clapsBefore = count (S::clap);
+            sauce.moveLane (S::clap2, S::clap);
+            const int added = clapAt0 > 0 ? 1 : 2;
+            const bool moved = count (S::clap2) == 0 && count (S::clap) == clapsBefore + added;
+            sauce.clickUndo();
+            const bool undone = count (S::clap2) == 2 && count (S::clap) == clapsBefore;
+            sauce.moveLane (S::kick2, gg::Slot::count);
+            const bool cleared = count (S::kick2) == 0;
+            expect (moved && undone && cleared && clapSteps >= 0,
+                    "SAUCE: Move its hits to... puts Clap 2's hits on the clap (a step the clap has stays one hit), UNDO, Clear this row");
+            p.resetGroove (id);
+            sauce.openGroove (id);
+            pump (200);
+        }
+
         // BUILD: OPTIONS > TIME
         ed->showTab (0);
         p.setGrooveId (id);

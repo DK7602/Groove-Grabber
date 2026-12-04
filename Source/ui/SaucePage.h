@@ -42,6 +42,8 @@ namespace ggui
         void auditionLane (int lane);                                  // tap a drum's name: hear it
         std::function<void (double beat)> onSeek;                      // the timeline clicked: play from there
         std::function<void (int bars)> onBars;                         // - / + beside "2 BARS": the length wanted
+        std::function<void (gg::Slot)> onLaneMenu;                     // a drum's name right-clicked
+        std::function<juce::String (gg::Slot)> laneHint;               // over the note name: "plays FX 2", "no sound"
         void resized() override;
         void clickTimeline (int step);                                 // (the mouse, and the tests)
         juce::String getTooltip() override;
@@ -112,6 +114,9 @@ namespace ggui
         bool canHalfTime() const                      { return halfTime.isEnabled(); }
         void clickUndo()                              { if (undo.onClick) undo.onClick(); }
         void clickHalfSpeed()                         { if (halfSpeed.onClick) halfSpeed.onClick(); }
+        // a row's hits moved onto another drum (its name right-clicked: Move to...); to == Slot::count clears the row
+        void moveLane (gg::Slot from, gg::Slot to);
+        juce::String laneHintFor (gg::Slot) const;    // what the row's name says about its sound on this kit
         void playFrom (double beat);                  // the timeline: the playhead goes there and plays from there
         void coachMyBeat();                           // COACH MY BEAT: the report in the bottom panel
         bool canCoach() const;                        // a pattern you changed, BLANK, or one of MY GROOVES
@@ -139,6 +144,7 @@ namespace ggui
         void applyHits (std::vector<gg::GrooveHit>);
         void pushUndo();
         void showAddDrum();
+        void showLaneMenu (gg::Slot);
         void showMyGroovesMenu();
         bool showingMine() const;
         juce::String currentId() const;

@@ -61,12 +61,29 @@ namespace gg
             return n;
         }
 
+        // the sound that plays for a slot: its own; or, for a sound this kit's size doesn't have (a pattern made on
+        // a bigger kit) or an empty second sound, the one it falls back to (fallbackSlot: Kick 2 -> Kick, FX 4 ->
+        // FX 2 -> FX 1...). A pad the kit has left empty on purpose (PERC, FX off, LOW END) stays silent.
+        // Slot::count: nothing sounds.
+        bool hasPad (Slot s) const noexcept               { return isBankSlot (s) || slotInKit (s, size); }
+        Slot soundingSlot (Slot s) const noexcept
+        {
+            if (hasPad (s) && ! (*this)[s].isEmpty()) return s;
+            if (hasPad (s) && ! isSecondSound (s)) return Slot::count;
+            for (int guard = 0; guard < 4 && (s = fallbackSlot (s)) != Slot::count; ++guard)
+                if (hasPad (s) && ! (*this)[s].isEmpty()) return s;
+            return Slot::count;
+        }
+
         // the sound a pad plays: its own slot's, or (Snare 2 and the second toms in a kit without them) the
-        // stand-in's; `shaped` says whether the pad's own tune / gain / length apply
+        // stand-in's, or the slot it falls back to; `shaped` says whether the pad's own tune / gain / length apply
         struct PadSound { Slot slot; bool shaped; };
         PadSound padSound (const PadDef& pad) const noexcept
         {
-            if (pad.standIn != Slot::count && (*this)[pad.slot].isEmpty()) return { pad.standIn, true };
+            const bool has = hasPad (pad.slot) && ! (*this)[pad.slot].isEmpty();
+            if (! has && pad.standIn != Slot::count && ! (*this)[pad.standIn].isEmpty()) return { pad.standIn, true };
+            if (! has && ! isBankSlot (pad.slot))
+                if (const auto f = soundingSlot (pad.slot); f != Slot::count) return { f, false };
             return { pad.slot, pad.standIn == Slot::count };
         }
 

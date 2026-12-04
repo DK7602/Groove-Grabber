@@ -189,7 +189,7 @@ namespace gg
         if (o.grooveMidi)
         {
             r.midiFile = r.folder.getChildFile (kitName + " Groove.mid");
-            const auto midi = grooveToMidi (groove, bpm, o.swing, 2);
+            const auto midi = grooveToMidi (groove, bpm, o.swing, 2, &kit);    // (sounds this kit has no file for: their fallback's note)
             r.midiFile.replaceWithData (midi.getData(), midi.getSize());
         }
 
