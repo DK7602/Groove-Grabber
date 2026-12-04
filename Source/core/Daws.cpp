@@ -29,7 +29,8 @@ namespace gg
                 { "Add an instrument track with **Groove Agent SE** and open it.",
                   "Show **pad group 3**: the **C1** pad is in it (point at a pad to see its note).",
                   "Drag all {PADS} files (01 Kick to {LAST}) over the C1 pad and hold. Three drop icons appear: drop on the **lowest** one, which spreads the files over the pads in order. (The top icon stacks them all on one pad.)",
-                  "If Groove Agent asks about free pads, go ahead. {GA_GROUPS}" },
+                  "If Groove Agent asks about free pads, go ahead. {GA_GROUPS}",
+                  "Check: point at the **C1** pad. It must say **01 Kick**. If 01 Kick is on another note (E3, say), every pattern lands on empty pads and plays nothing: clear the pads (or start a fresh Groove Agent) and drop again on C1." },
                 "Hats: select the Closed Hat (F#1), Pedal Hat (G#1) and Open Hat (A#1) pads in turn and set **Excl** (Exclusive Group, on the Edit page's Main tab) to the same number, so a closed hat cuts off an open one.",
                 "Keep it: right-click the kit and choose **Export Kit with Samples** (or **Save Kit**). It's then a normal Groove Agent kit for any project.",
                 "on the lane of your Groove Agent SE or Groove Grabber track, at the bar where it should start (dropped below the last track, Cubase makes a new track with no instrument)"));
@@ -38,7 +39,8 @@ namespace gg
                 "Drop on the Drum Rack's C1 pad without holding a key, and the files map upward from it", 3,
                 { "Put an empty **Drum Rack** on a MIDI track.",
                   "Drag all {PADS} files onto the **C1** pad. They map upward, one per pad: 01 Kick on C1, 02 Rim on C#1 and so on. Don't hold Alt / Cmd, which stacks them on one pad.",
-                  "The rack shows 16 pads at a time: scroll the pad overview up for files 17 to {PADS} (E2 to {LASTNOTE})." },
+                  "The rack shows 16 pads at a time: scroll the pad overview up for files 17 to {PADS} (E2 to {LASTNOTE}).",
+                  "Check: the **C1** pad must hold **01 Kick**. If it's on another pad, patterns land on empty pads and play nothing: delete the chains and drop again on C1." },
                 "Hats: show the chain list, open its I/O section and set the Closed Hat, Pedal Hat and Open Hat chains to the same **Choke** group.",
                 "Keep it: click the Drum Rack's **Save Preset** button. Live copies the samples into your User Library.",
                 "on the Drum Rack's track, in a clip slot or its Arrangement lane (dropped on empty space, Live makes a new MIDI track with no instrument)"));
@@ -73,7 +75,8 @@ namespace gg
                 "Hold Shift as you drop on Impact's first pad (C1), so the files go to the pads after it", 3,
                 { "Add **Impact** (Impact XT in older versions) on an instrument track.",
                   "Drag all {PADS} files over pad 1 of bank A (C1), then **hold Shift** and let go. The first file lands on that pad and the rest on the pads after it, in note order. Without Shift they all stack on one pad.",
-                  "Bank A holds 16 pads; {BANK_B}." },
+                  "Bank A holds 16 pads; {BANK_B}.",
+                  "Check: pad 1 of bank A (**C1**) must hold **01 Kick**. If it's on another pad, patterns land on empty pads and play nothing: clear the pads and drop again on C1." },
                 "Hats: give the Closed Hat, Pedal Hat and Open Hat pads the same **Choke** number.",
                 "Keep it: save a preset from the device header (or Export Sampler File to share it).",
                 "on the Impact track's lane, at the bar where it should start"));
@@ -126,7 +129,8 @@ namespace gg
                 "Drop all the files on your sampler's first pad (note 36)", 3,
                 { "Open your DAW's drum sampler (any sampler with pads or a key map).",
                   "Put file 01 on note 36, file 02 on note 37 and so on up to {LAST} on note {LASTNUM}. Many samplers do this for you when you drop all the files on the note 36 pad; check your sampler's manual for how it spreads a multi-file drop.",
-                  "Or play the kit with Groove Grabber itself on an instrument track: it uses the same notes." },
+                  "Or play the kit with Groove Grabber itself on an instrument track: it uses the same notes.",
+                  "Check: **01 Kick** must play on note 36. If it's on another note, patterns land on empty pads and play nothing: clear the pads and load them again from note 36." },
                 "Hats: put the Closed Hat, Pedal Hat and Open Hat (notes 42, 44 and 46) in one choke / mute group.",
                 "Keep it: save the kit as a preset in your sampler.",
                 "on your drum track's lane, at the bar where it should start (dropped on empty space, most DAWs make a new track with no instrument)"));

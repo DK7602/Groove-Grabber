@@ -922,6 +922,18 @@ namespace
             check (gg::guideSteps (impact, 22, "22 FX 2").joinIntoString (" ").contains ("files 17 to 22 are in bank B")
                    && gg::guideSteps (impact, 33, "33 FX 4").joinIntoString (" ").contains ("files 17 to 32 are in bank B and file 33 in bank C"),
                    "Impact's banks follow the file count");
+            // the DAWs where you pick the first pad yourself end their loading steps with the check: 01 Kick on C1
+            bool checks = true;
+            for (auto* id : { "cubase", "ableton", "studioone", "other" })
+            {
+                const auto& guide = gg::dawGuide (id);
+                const auto& own = guide.steps;           // (the loading steps; Song FX and hats come after)
+                const auto last = own.isEmpty() ? juce::String() : own[own.size() - 1];
+                const bool has = last.startsWith ("Check:") && last.contains ("01 Kick") && gg::guideSteps (guide, 22, "22 FX 2").contains (last);
+                if (! has) std::cout << "    (" << id << ": no check step)" << std::endl;
+                checks = checks && has;
+            }
+            check (checks, "Groove Agent, Drum Rack, Impact and any other sampler: the loading steps end by checking 01 Kick sits on C1 (note 36)");
         }
         check (res.folder.getParentDirectory() == eo.destination.getChildFile (gg::genreFolderName (kits[0].genre)),
                "export lands in its genre folder (" + res.folder.getParentDirectory().getFileName() + ")");
