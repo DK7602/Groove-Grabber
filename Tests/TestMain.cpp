@@ -851,6 +851,18 @@ namespace
         juce::FileInputStream mis (res.midiFile);
         juce::MidiFile mf;
         check (mf.readFrom (mis) && mf.getNumTracks() == 1 && mf.getTrack (0)->getNumEvents() > 20, "groove MIDI readable");
+        {
+            // format 1, so Cubase doesn't split it into the notes and an empty "SysEx Data" track
+            int exportType = -1, dragType = -1;
+            juce::FileInputStream again (res.midiFile);
+            juce::MidiFile a, b;
+            a.readFrom (again, true, &exportType);
+            const auto mb = gg::grooveToMidi (gg::grooveFor ("trap1"), 140, 0, 1);
+            juce::MemoryInputStream dragged (mb, false);
+            b.readFrom (dragged, true, &dragType);
+            check (exportType == 1 && dragType == 1 && b.getNumTracks() == 1,
+                   "pattern MIDI (DRAG MIDI and the export's Groove MIDI) is a one-track format 1 file, not format 0");
+        }
         check (res.infoFile.loadFileAsString().contains ("LOAD INTO YOUR SAMPLER"), "kit info written (no DAW found: any sampler)");
         {
             // the loading steps and note names follow the DAW it's for

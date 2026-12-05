@@ -414,7 +414,9 @@ namespace gg
         mf.setTicksPerQuarterNote (ppq);
         mf.addTrack (seq);
         juce::MemoryOutputStream out;
-        mf.writeTo (out, 0);
+        // Format 1 (one track), never 0: Cubase "dissolves" a format 0 file by channel (on by default) and gives the
+        // tempo, name and drums tag a track of their own, an empty "SysEx Data" track for every pattern dropped in.
+        mf.writeTo (out, 1);
         return out.getMemoryBlock();
     }
 
