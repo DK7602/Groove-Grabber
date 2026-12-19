@@ -34,6 +34,7 @@ namespace gg
         double bpm = 0;
         float swing = 0;
         juce::String daw;                // the DawGuide id the loading steps are written for ("" = automatic)
+        int standIns = 0;                // sounds heard by stand-ins here (away from home: a "sketch kit"), said in Kit Info
     };
 
     struct ExportResult

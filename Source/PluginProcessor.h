@@ -194,6 +194,7 @@ private:
     void kitsArrived() override;
     void groovesArrived (std::vector<std::shared_ptr<const gg::Groove>> replaced) override;
     void onPurposeArrived (const juce::String& json) override;
+    void soundsArrived() override;
     std::atomic<bool> publishQueued { false };
     std::shared_ptr<const gg::cloud::AwayLibrary> remoteFxFrom;     // the home list the FX sorting was taken from
     juce::String makeState();

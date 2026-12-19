@@ -19,8 +19,12 @@ unticked item. Release: Groove Grabber 1.0.40 (version, Manual "Working away fro
         window opens), `homeLibraryOf` / `packLibrary` / `placeHere`, `plan` (the kits / grooves step), the coach's ON
         PURPOSE marks as the `gg.groove` "on-purpose" (newest wins); the processor's `soundsForKits` / `findSound` /
         `pickingFromHome`; kit backups in the app data's "Kit Backups"; `testCloud` covers the link offline (most of 7)
-- [ ] 5. Hearing a kit away: the real file when its drive is there, else a packed pad (TAKE ON TRIP, `gg.packed`),
-        else a stand-in made to the sound's measurements ("sketch kit")
+- [x] 5. Hearing a kit away: the real file when its drive is there, else a packed pad (TAKE ON TRIP, `gg.packed`),
+        else a stand-in made to the sound's measurements ("sketch kit"). Done: `render::setSubstitute` (the link is
+        it: `substituteFor`), `AudioCache::Heard`, `Source/core/StandIn.*` (a voice per kind, from the measurements;
+        `testStandIns`: 35 of 38 heard as the same kind as the real one by sound alone, kicks and 808s on its note);
+        TAKE ON TRIP is `Link::takeOnTrip` (FLAC up to 8 s per sound, `gg.packed`, packed again when the kit's sounds
+        change), away `fetchPacked`; `Link::heardAs` / `standIns`; Kit Info says "Sketch" (`ExportOptions::standIns`)
 - [ ] 6. The CLOUD panel (header button): turn on (home / laptop), the code, I HAVE A CODE, status, SYNC NOW, clashes,
         TURN OFF HERE; MY KITS: TAKE ON TRIP and the "sketch kit" mark
 - [ ] 7. Tests (`testCloud`): home list -> away kits, a kit saved away opens at home, the drive rule, nothing offered for

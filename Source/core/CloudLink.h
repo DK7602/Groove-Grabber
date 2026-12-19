@@ -11,11 +11,14 @@
 
 #include "Fx.h"
 #include "Grooves.h"
+#include "Kit.h"
+#include "SampleRender.h"
 #include <grabber_cloud/grabber_cloud.h>
 #include <juce_events/juce_events.h>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 
 namespace gg::cloud
 {
@@ -28,6 +31,10 @@ namespace gg::cloud
         std::map<juce::String, juce::var> fx;               // portable path -> the FX sorting (fx::Catalog::toCloud)
         juce::String computer;                              // "Home PC"
         juce::Time made;
+        const SoundInfo* find (const juce::String& portablePath) const;     // (after index())
+        void index();
+    private:
+        std::map<juce::String, size_t> byPath;
     };
     juce::MemoryBlock packLibrary (const HomeLibrary&);
     // `here`: the library's sounds (this computer's paths) and those on drives that aren't plugged in (portable)
@@ -70,6 +77,7 @@ namespace gg::cloud
     inline constexpr const char* kitKind = "gg.kit";
     inline constexpr const char* grooveKind = "gg.groove";
     inline constexpr const char* libraryKind = "gg.library";
+    inline constexpr const char* packedKind = "gg.packed";
     inline constexpr const char* onPurposeId = "on-purpose";    // (a gg.groove: the coach's marks for My Grooves)
 
     // ---- the link (one per program: juce::SharedResourcePointer<Link>)
@@ -97,6 +105,19 @@ namespace gg::cloud
         std::shared_ptr<const HomeLibrary> homeLibrary();       // away: the last one that came down (null: none yet)
         // Away: the home list placed on this computer (placed again when a drive comes or goes); null: none
         std::shared_ptr<const AwayLibrary> awayLibrary();
+
+        // ---- hearing a kit away from home: its own files when the drive is there; else its sounds packed for the trip;
+        // else stand-ins made to their measurements (render::setSubstitute: this link is the substitute)
+        // TAKE ON TRIP (the home computer, MY KITS): a saved kit's real sounds go up (each one up to 8 s, as FLAC)
+        bool isPacked (const juce::String& kitId) const    { return sync.item (packedKind, kitId).has_value(); }
+        void takeOnTrip (const Kit&, bool take);          // (reads and packs the sounds in the background)
+        bool isPacking() const noexcept                    { return packing.load() > 0; }
+        std::optional<render::Substitute> substituteFor (const juce::String& path);
+        // How a sound is heard on this computer (quick: nothing is read or made)
+        enum class Heard { file, packed, standIn, silent };
+        Heard heardAs (const juce::String& path);
+        // How many of a kit's sounds are heard by stand-ins here (a "sketch kit"); 0: all real (or packed)
+        int standIns (const Kit&);
 
         // ---- kits and grooves (the message thread)
         void kitsChanged()                        { keepInStep(); }     // a kit saved, renamed, starred
@@ -132,6 +153,7 @@ namespace gg::cloud
             virtual void kitsArrived() {}                                      // the cloud wrote or removed kits in the Kits folder
             virtual void groovesArrived (std::vector<std::shared_ptr<const Groove>> replaced) { (void) replaced; }
             virtual void onPurposeArrived (const juce::String& json) { (void) json; }
+            virtual void soundsArrived() {}                                    // (away) a packed kit's sounds came down
         };
         void addListener (Listener* l)            { listeners.add (l); }
         void removeListener (Listener* l)         { listeners.remove (l); }
@@ -146,6 +168,16 @@ namespace gg::cloud
         juce::String libraryHash, awayDrives;
         juce::CriticalSection publishLock;
         bool started = false;
+        juce::CriticalSection packedLock;
+        std::map<juce::String, juce::File> packedSounds;    // away: portable path -> its packed file here
+        std::set<juce::String> packingIds;                  // (home) kits being packed now
+        std::atomic<int> packing { 0 };
+        juce::ThreadPool packer { juce::ThreadPoolOptions{}.withThreadName ("GG pack").withNumberOfThreads (1)
+                                                           .withDesiredThreadPriority (juce::Thread::Priority::low) };
+
+        void fetchPacked();                       // (the sync thread, away) packed kits' sounds not here yet: download them
+        void packKit (const Kit&);                // (the packer thread) the home computer: a kit's sounds up
+        void refreshPacked();                     // (home) a packed kit changed since: pack it again; deleted: unpack
 
         juce::File stateFile() const              { return sync.folder().getChildFile ("kits-and-grooves.json"); }
         std::map<juce::String, ItemStates> loadStates (const juce::String& account) const;

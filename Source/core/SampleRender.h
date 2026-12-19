@@ -9,8 +9,10 @@
 #include "SoundInfo.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 namespace gg
 {
@@ -35,9 +37,13 @@ namespace gg
     class AudioCache
     {
     public:
-        struct Entry { juce::AudioBuffer<float> audio; double sampleRate = 44100; };
+        // how a sound is heard here: its own file; away from home, the cloud's packed copy (TAKE ON TRIP) or a stand-in
+        // made to its measurements (render::setSubstitute)
+        enum class Heard { file, packed, standIn };
+        struct Entry { juce::AudioBuffer<float> audio; double sampleRate = 44100; Heard heard = Heard::file; };
         std::shared_ptr<const Entry> get (const juce::String& path);
         void clear();
+        void forgetSubstitutes();        // packed copies or stand-ins read again next time (a packed kit came down)
 
     private:
         std::mutex lock;
@@ -51,6 +57,13 @@ namespace gg
 
     namespace render
     {
+        // Away from home: what a sound whose file isn't on this computer plays instead (the cloud link sets it: a packed
+        // copy, or a stand-in). Unset, or nothing returned: silence. Called from any thread; keep it quick.
+        struct Substitute { juce::AudioBuffer<float> audio; double sampleRate = 44100; bool packed = false; };
+        using SubstituteFn = std::function<std::optional<Substitute> (const juce::String& path)>;
+        void setSubstitute (SubstituteFn);
+        void forgetSubstitutes();                                  // (the process's cache: AudioCache::forgetSubstitutes)
+
         float targetLoudnessDb (Cat) noexcept;
 
         // Render one sound. 'cat' decides the loudness it is matched to. Empty buffer if it can't be read.

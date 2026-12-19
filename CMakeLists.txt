@@ -95,6 +95,7 @@ set(GG_CORE_SOURCES
     Source/core/Settings.cpp
     Source/core/Drives.cpp
     Source/core/CloudLink.cpp
+    Source/core/StandIn.cpp
     Source/core/Sauce.cpp
     Source/core/Daws.cpp
     Source/core/MyGrooves.cpp

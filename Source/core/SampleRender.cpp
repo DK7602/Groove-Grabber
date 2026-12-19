@@ -6,17 +6,75 @@
 
 namespace gg
 {
+    namespace
+    {
+        struct SubstituteHook
+        {
+            std::mutex lock;
+            render::SubstituteFn fn;
+        };
+        SubstituteHook& substituteHook()
+        {
+            static SubstituteHook h;       // (a function, nothing that needs shutting down: see CLAUDE.md on statics)
+            return h;
+        }
+
+        std::optional<render::Substitute> substituteFor (const juce::String& path)
+        {
+            auto& h = substituteHook();
+            render::SubstituteFn fn;
+            {
+                std::lock_guard<std::mutex> l (h.lock);
+                fn = h.fn;
+            }
+            return fn ? fn (path) : std::nullopt;
+        }
+    }
+
+    void render::setSubstitute (SubstituteFn fn)
+    {
+        auto& h = substituteHook();
+        std::lock_guard<std::mutex> l (h.lock);
+        h.fn = std::move (fn);
+    }
+
     std::shared_ptr<const AudioCache::Entry> AudioCache::get (const juce::String& path)
     {
         std::lock_guard<std::mutex> l (lock);
         ++counter;
-        for (auto& it : items)
-            if (it.path == path) { it.lastUse = counter; return it.entry; }
+        for (auto it = items.begin(); it != items.end(); ++it)
+            if (it->path == path)
+            {
+                // a stand-in or packed copy until its drive is plugged in: then the real file
+                if (it->entry->heard != Heard::file && drives::fileFor (path).existsAsFile())
+                {
+                    totalSamples -= (size_t) it->entry->audio.getNumSamples() * 2;
+                    items.erase (it);
+                    break;
+                }
+                it->lastUse = counter;
+                return it->entry;
+            }
 
         if (! formatsReady) { formats.registerBasicFormats(); formatsReady = true; }
         // (a sound kept by its drive: wherever that drive is today)
         std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (drives::fileFor (path)));
-        if (reader == nullptr || reader->sampleRate <= 0) return nullptr;
+        if (reader == nullptr || reader->sampleRate <= 0)
+        {
+            // not on this computer: what the cloud has for it (away from home), or silence
+            auto sub = substituteFor (path);
+            if (! sub.has_value() || sub->audio.getNumSamples() == 0 || sub->sampleRate <= 0) return nullptr;
+            auto e = std::make_shared<Entry>();
+            e->sampleRate = sub->sampleRate;
+            e->heard = sub->packed ? Heard::packed : Heard::standIn;
+            const int n = sub->audio.getNumSamples();
+            e->audio.setSize (2, n);
+            e->audio.copyFrom (0, 0, sub->audio, 0, 0, n);
+            e->audio.copyFrom (1, 0, sub->audio, juce::jmin (1, sub->audio.getNumChannels() - 1), 0, n);
+            items.push_back ({ path, e, counter });
+            totalSamples += (size_t) n * 2;
+            return e;
+        }
 
         auto e = std::make_shared<Entry>();
         e->sampleRate = reader->sampleRate;
@@ -39,6 +97,24 @@ namespace gg
             items.erase (oldest);
         }
         return e;
+    }
+
+    void AudioCache::forgetSubstitutes()
+    {
+        std::lock_guard<std::mutex> l (lock);
+        for (auto it = items.begin(); it != items.end();)
+            if (it->entry->heard != Heard::file)
+            {
+                totalSamples -= (size_t) it->entry->audio.getNumSamples() * 2;
+                it = items.erase (it);
+            }
+            else ++it;
+    }
+
+    void render::forgetSubstitutes()
+    {
+        juce::SharedResourcePointer<AudioCache> cache;     // (the one render::sound keeps)
+        cache->forgetSubstitutes();
     }
 
     void AudioCache::clear()

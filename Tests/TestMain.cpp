@@ -25,6 +25,7 @@
 #include "core/SongImport.h"
 #include "core/Drives.h"
 #include "core/CloudLink.h"
+#include "core/StandIn.h"
 #include "PluginProcessor.h"
 #include <grabber_cloud/grabber_cloud.h>
 #include <juce_events/juce_events.h>
@@ -2039,6 +2040,54 @@ namespace
         }
     }
 
+    // Stand-ins (away from home, the drive left behind): each one made to a real sound's measurements has to sound like
+    // that kind of sound to the same analysis that sorted the library, and a kick or 808 at the real one's note
+    void testStandIns (gg::SoundListPtr sounds)
+    {
+        section ("Stand-ins: sounds made to your sounds' measurements");
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        const auto dir = testRoot().getChildFile ("StandIns/Mystery");
+        dir.deleteRecursively();
+        dir.createDirectory();
+        int same = 0, total = 0, tuned = 0, pitched = 0;
+        std::map<gg::Cat, std::pair<int, int>> byCat;
+        juce::StringArray misses;
+        for (auto& s : *sounds)
+        {
+            if (! s.isUsable() || s.cat == gg::Cat::fx) continue;
+            const auto audio = gg::standin::make (s, 44100.0);
+            const auto again = gg::standin::make (s, 44100.0);
+            bool identical = audio.getNumSamples() == again.getNumSamples();
+            for (int i = 0; identical && i < audio.getNumSamples(); i += 97) identical = audio.getSample (0, i) == again.getSample (0, i);
+            check (audio.getNumSamples() > 0 && audio.getMagnitude (0, audio.getNumSamples()) > 0.05f && identical,
+                   "a stand-in for " + s.fileName() + " (always the same one)");
+            const auto f = dir.getChildFile ("Sound " + juce::String (++total) + ".wav");
+            ggtest::Synth::write (f, audio, 44100.0);
+            gg::SoundInfo got, real;
+            gg::analysis::analyzeFile (f, "Mystery", fm, got);
+            // (what the real one is heard as without its name: a long room kick can sound like an 808 too)
+            const auto realCopy = dir.getChildFile ("Real " + juce::String (total) + "." + juce::File (s.path).getFileExtension().removeCharacters ("."));
+            juce::File (s.path).copyFileTo (realCopy);
+            gg::analysis::analyzeFile (realCopy, "Mystery", fm, real);
+            auto& c = byCat[s.cat];
+            ++c.second;
+            if (got.cat == real.cat) { ++same; ++c.first; }
+            else misses.add (s.fileName() + " (" + gg::catName (real.cat) + " by its sound) heard as " + gg::catName (got.cat));
+            if ((s.cat == gg::Cat::kick || s.cat == gg::Cat::bass808) && s.hasPitch())
+            {
+                ++pitched;
+                if (got.hasPitch() && std::abs (got.midiPitch() - s.midiPitch()) < 1.0f) ++tuned;
+                else std::cout << "    off pitch: " << s.fileName() << " " << s.pitchHz << " (" << s.pitchConf << ") -> " << got.pitchHz << " (" << got.pitchConf << ") decay " << s.decayMs << "/" << got.decayMs << " glide " << s.pitchGlide << "/" << got.pitchGlide << " dur " << s.duration << std::endl;
+            }
+        }
+        for (auto& [cat, c] : byCat) std::cout << "  " << gg::catName (cat) << ": " << c.first << " / " << c.second << std::endl;
+        for (auto& x : misses) std::cout << "    " << x << std::endl;
+        check (total > 20 && same * 10 >= total * 8, "stand-ins sound like what they stand in for (" + juce::String (same) + " of " + juce::String (total)
+                                                         + " heard as the same kind as the real one, by sound alone)");
+        check (pitched > 0 && tuned == pitched, "kicks and 808s are at the real one's note (" + juce::String (tuned) + " of " + juce::String (pitched) + ")");
+    }
+
     // The Grabber Audio Cloud: the home computer's sounds go up, the laptop picks kits from them; kits and My Grooves
     // go both ways, never lost (offline here: nothing reaches a real cloud)
     void testCloud (gg::SoundListPtr sounds)
@@ -2047,6 +2096,7 @@ namespace
         namespace cl = gg::cloud;
         namespace mg = gg::mygrooves;
         using cloudtest::item;
+        gg::Kit tripKit;
 
         check (! cl::Link::isOn() && ! cl::Link::isAway(), "the cloud starts off");
         check (! ga::isInstalled (ga::apps::songSavant) && ! ga::isInstalled (ga::apps::koolaidMan),
@@ -2317,6 +2367,39 @@ namespace
             link.keepInStep();
             check (mg::find (lapId) == nullptr && mg::backups().front().name == "Road Groove", "deleted on the laptop: deleted here, with a copy in Backups");
 
+            // ---- TAKE ON TRIP: a kit's real sounds go up (the home computer)
+            {
+                gg::KitOptions ko;
+                ko.genre = gg::Genre::trap;
+                ko.character = gg::genreCenter (ko.genre);
+                gg::SoundList onE;
+                for (auto& s2 : here) if (! s2.hidden) onE.push_back (s2);
+                auto trip = gg::KitGenerator (std::make_shared<const gg::SoundList> (onE), ko).generateAll (5)[0];
+                trip.name = "Trip Kit";
+                gg::kitstore::save (trip);
+                link.kitsChanged();
+                link.takeOnTrip (trip, true);
+                for (int i = 0; i < 600 && link.isPacking(); ++i) juce::Thread::sleep (20);
+                const auto packed = link.sync.item ("gg.packed", trip.id);
+                int sounds = 0, files = 0;
+                if (packed)
+                    { const auto pv = juce::JSON::parse (packed->data); const auto pl = pv.getProperty ("sounds", {}); if (auto* a2 = pl.getArray()) sounds = a2->size(); }
+                int filled = 0;
+                for (auto& sl : trip.slots) if (! sl.isEmpty()) ++filled;
+                const auto out = link.sync.folder().getChildFile ("packed/out");
+                files = out.getNumberOfChildFiles (juce::File::findFiles, "*.flac");
+                juce::int64 bytesUp = 0;
+                for (auto& f : out.findChildFiles (juce::File::findFiles, false, "*.flac")) bytesUp += f.getSize();
+                check (packed.has_value() && sounds == filled && files > 0 && files <= filled,
+                       "TAKE ON TRIP packs the kit's real sounds (" + juce::String (sounds) + " sounds, " + juce::String ((int) (bytesUp / 1024)) + " KB)");
+                check (link.isPacked (trip.id), "MY KITS shows it as taken on the trip");
+                // (as if the laptop had downloaded them: the same files in its "in" folder)
+                const auto in = link.sync.folder().getChildFile ("packed/in");
+                in.createDirectory();
+                for (auto& f : out.findChildFiles (juce::File::findFiles, false, "*.flac")) f.copyFileTo (in.getChildFile (f.getFileName()));
+                tripKit = trip;
+            }
+
             // tidy up (the screenshots' MY GROOVES)
             for (auto& e : mg::list()) mg::remove (e.groove->id);
             for (auto& [f, k] : gg::kitstore::listSaved()) gg::kitstore::remove (f);
@@ -2330,7 +2413,8 @@ namespace
             plugIn (laptopDrive);
             // the list that came down last time (kept on this computer)
             gg::SoundList few;
-            for (auto& s : back->sounds) if (s.pack == back->sounds.front().pack || s.cat != gg::Cat::kick) few.push_back (s);
+            for (auto& s : back->sounds)
+                if ((s.pack == back->sounds.front().pack || s.cat != gg::Cat::kick) && ! s.path.startsWith ("vol|9999")) few.push_back (s);
             cl::HomeLibrary h = *back;
             h.sounds = few;
             const auto blob = cl::packLibrary (h);
@@ -2351,6 +2435,60 @@ namespace
             }
             check (fromList, "every sound in the four kits is from the home list (found on the SanDisk as D:)");
             check (marked, "the kits say they were picked away from home");
+
+            // hearing them: the SanDisk plugged in, the real files; unplugged, stand-ins (and a packed kit's real sounds)
+            const auto& k0 = proc.kits[0];
+            juce::String some;
+            for (auto& sl : k0.slots) if (! sl.isEmpty() && ! gg::isBankSlot ((gg::Slot) (&sl - k0.slots.data()))) { some = sl.path; break; }
+            const auto onLaptopDrive = laptopDrive;
+            sanDisk.copyDirectoryTo (onLaptopDrive);          // (the SanDisk's files, as D: on the laptop)
+            plugIn (laptopDrive);
+            check (link->heardAs (some) == cl::Link::Heard::file && link->standIns (k0) == 0, "the SanDisk plugged in: every pad plays the real sample");
+            unplug();
+            link->awayLibrary();
+            std::vector<gg::Kit> sketch;
+            for (auto& k : proc.kits)
+            {
+                gg::Kit c = k;
+                for (auto& sl : c.slots) if (! sl.isEmpty()) sl.path = gg::drives::portable (sl.path, { { "1A2B-3C4D", "SanDisk Extreme", laptopDrive, false, true } });
+                sketch.push_back (c);
+            }
+            const auto missing = sketch[0][gg::Slot::kick].path;
+            check (ga::isPortable (missing) && link->heardAs (missing) == cl::Link::Heard::standIn && link->standIns (sketch[0]) > 0,
+                   "the SanDisk left at home: the pads play stand-ins (a sketch kit: " + juce::String (link->standIns (sketch[0])) + " sounds)");
+            const auto heard = gg::render::sound (missing, gg::Cat::kick, {}, 44100.0);
+            check (heard.getNumSamples() > 0 && heard.getMagnitude (0, heard.getNumSamples()) > 0.1f, "a stand-in plays (the kick pad isn't silent)");
+            // the kit taken on the trip: its real sounds, without the drive
+            proc.startCloud();
+            bool allPacked = tripKit.isValid();
+            for (auto& sl : tripKit.slots)
+                if (! sl.isEmpty())
+                {
+                    const auto where = gg::drives::portable (sl.path, { { "1A2B-3C4D", "SanDisk Extreme", sanDisk, false, true } });
+                    allPacked = allPacked && link->heardAs (where) == cl::Link::Heard::packed;
+                }
+            check (allPacked, "a kit taken on the trip plays your real sounds without the drive");
+            {
+                juce::String where;
+                juce::File real;
+                for (auto& sl : tripKit.slots)
+                    if (! sl.isEmpty()) { where = gg::drives::portable (sl.path, { { "1A2B-3C4D", "SanDisk Extreme", sanDisk, false, true } }); real = sl.path; break; }
+                gg::render::forgetSubstitutes();
+                gg::RenderParams raw;
+                raw.normalise = false;
+                const auto a = gg::render::sound (where, gg::Cat::kick, raw, 44100.0);
+                juce::AudioFormatManager fm;
+                fm.registerBasicFormats();
+                std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (real));
+                bool sameSound = r != nullptr && a.getNumSamples() > 0;
+                if (sameSound)
+                {
+                    juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+                    r->read (&b, 0, b.getNumSamples(), 0, true, true);
+                    sameSound = std::abs (a.getMagnitude (0, 0, a.getNumSamples()) - b.getMagnitude (0, 0, b.getNumSamples())) < 0.01f;
+                }
+                check (sameSound, "(the packed sound is the real one, not a stand-in)");
+            }
             link->turnOff();
             check (! cl::Link::isOn() && ! proc.pickingFromHome(), "TURN OFF HERE: back to this computer's own library");
         }
@@ -2778,8 +2916,10 @@ int main (int argc, char** argv)
     testFx();
     testDrives (expected);
     auto sounds = scanLibrary (expected);
+    if (args.contains ("--standins")) { testStandIns (sounds); return failures == 0 ? 0 : 1; }      // (tuning the stand-ins)
     testGenerator (sounds);
     testPlayer (sounds);
+    testStandIns (sounds);
     testCloud (sounds);
     testHarvest();
     testSongAnalysis();

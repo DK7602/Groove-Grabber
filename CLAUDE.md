@@ -47,6 +47,12 @@ code is a copy of Grabber-Audio-Cloud's `client/grabber_cloud` in `ThirdParty/gr
   (`kitstore::saveFromCloud`, `mygrooves::putFromCloud`), a backup first (Kit Backups in app data, My Grooves/Backups).
   Every kit save / delete and My Groove change calls the link (`kitSavedOrChanged`, `kitDeleted`, `groovesChanged`...).
   `testCloud` runs it offline (server 127.0.0.1:9; `cloudtest::editCopy` writes what "came down" into Cloud/gg/sync.json).
+- Hearing kits away: `AudioCache::get` asks `render::setSubstitute`'s function (the link's `substituteFor`) when a file
+  can't be read: a packed copy (TAKE ON TRIP: `takeOnTrip`, `gg.packed`, FLAC files in Cloud/gg/packed) or a stand-in
+  (`Source/core/StandIn.*`: a voice per kind made to the measurements; `testStandIns` checks the analyser hears each as
+  the same kind as the real one, and kicks / 808s on its note; `GGTests --engine --standins` runs just that). The entry
+  says how it's heard (`Heard`) and goes when the real file is back; the pad render key adds "|away". `Link::heardAs`
+  and `standIns (kit)` are quick (nothing is made) for MY KITS' "sketch kit" and Kit Info.
 
 ## Where things are
 

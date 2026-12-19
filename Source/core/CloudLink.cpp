@@ -2,6 +2,8 @@
 #include "Drives.h"
 #include "Kit.h"
 #include "MyGrooves.h"
+#include "KitPlayer.h"
+#include "StandIn.h"
 #include <set>
 
 namespace gg::cloud
@@ -110,7 +112,20 @@ namespace gg::cloud
         const auto fx = juce::JSON::parse (unzip.readString());
         if (auto* o = fx.getDynamicObject())
             for (auto& p : o->getProperties()) h.fx[p.name.toString()] = p.value;
+        h.index();
         return h;
+    }
+
+    void HomeLibrary::index()
+    {
+        byPath.clear();
+        for (size_t i = 0; i < sounds.size(); ++i) byPath[sounds[i].path] = i;
+    }
+
+    const SoundInfo* HomeLibrary::find (const juce::String& portablePath) const
+    {
+        const auto it = byPath.find (portablePath);
+        return it != byPath.end() ? &sounds[it->second] : nullptr;
     }
 
     AwayLibrary placeHere (const HomeLibrary& h, const std::vector<ga::Volume>& vols)
@@ -181,12 +196,15 @@ namespace gg::cloud
     Link::Link()
     {
         sync.onChanged = [this] { changedOnSyncThread(); };
+        render::setSubstitute ([this] (const juce::String& path) { return substituteFor (path); });
     }
 
     Link::~Link()
     {
+        render::setSubstitute (nullptr);
         sync.onChanged = nullptr;
         sync.stopBackground();
+        packer.removeAllJobs (true, 30000);
     }
 
     void Link::start()
@@ -213,6 +231,7 @@ namespace gg::cloud
                     away = nullptr;
                 }
         }
+        if (isAway()) fetchPacked();              // (only what's here already: downloading waits for the sync thread)
         sync.startBackground();
         sync.syncSoon();
     }
@@ -265,7 +284,11 @@ namespace gg::cloud
 
     void Link::changedOnSyncThread()
     {
-        if (isAway()) fetchLibrary();
+        if (isAway())
+        {
+            fetchLibrary();
+            fetchPacked();
+        }
         juce::WeakReference<Link> self (this);
         juce::MessageManager::callAsync ([self]
         {
@@ -559,6 +582,7 @@ namespace gg::cloud
         stepGrooves (states[grooveKind], replaced, groovesCame);
         storeStates (states, account);
         if (groovesCame) listeners.call ([&replaced] (Listener& l) { l.groovesArrived (replaced); });
+        if (isHome()) refreshPacked();
     }
 
     void Link::kitDeleted (const juce::String& id)
@@ -648,5 +672,220 @@ namespace gg::cloud
         if (came && kind == grooveKind) listeners.call ([&replaced] (Listener& l) { l.groovesArrived (replaced); });
         keepInStep();
         listeners.call ([] (Listener& l) { l.cloudChanged(); });
+    }
+
+    //==============================================================================
+    // hearing a kit away from home
+
+    namespace
+    {
+        juce::File packedFolder (const ga::Sync& sync)     { return sync.folder().getChildFile ("packed"); }
+
+        struct PackedSound { juce::String where, blob, name; };
+        std::vector<PackedSound> packedSoundsOf (const ga::Item& item)
+        {
+            std::vector<PackedSound> out;
+            const auto v = juce::JSON::parse (item.data);
+            const auto list = v.getProperty ("sounds", {});          // (kept while it's read)
+            if (auto* a = list.getArray())
+                for (auto& e : *a)
+                    out.push_back ({ e.getProperty ("where", {}).toString(), e.getProperty ("blob", {}).toString(), e.getProperty ("name", {}).toString() });
+            return out;
+        }
+
+        // the sounds a kit plays (its own pads and the Song FX it was saved with), by where they are
+        juce::StringArray soundsOf (const Kit& k)
+        {
+            juce::StringArray out;
+            for (auto& st : k.slots)
+                if (! st.isEmpty()) out.addIfNotAlreadyThere (drives::portable (st.path));
+            out.sort (false);
+            return out;
+        }
+    }
+
+    void Link::takeOnTrip (const Kit& kit, bool take)
+    {
+        if (! isOn()) return;
+        if (! take)
+        {
+            if (isPacked (kit.id)) sync.remove (packedKind, kit.id);
+            return;
+        }
+        {
+            const juce::ScopedLock sl (packedLock);
+            if (! packingIds.insert (kit.id).second) return;     // (already being packed)
+        }
+        ++packing;
+        juce::WeakReference<Link> self (this);
+        packer.addJob ([this, kit, self]
+        {
+            packKit (kit);
+            {
+                const juce::ScopedLock sl (packedLock);
+                packingIds.erase (kit.id);
+            }
+            --packing;
+            juce::MessageManager::callAsync ([self] { if (auto* l = self.get()) l->listeners.call ([] (Listener& x) { x.cloudChanged(); }); });
+        });
+    }
+
+    void Link::packKit (const Kit& kit)
+    {
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        juce::FlacAudioFormat flac;
+        const auto dir = packedFolder (sync).getChildFile ("out");
+        dir.createDirectory();
+        juce::Array<juce::var> list;
+        juce::Array<juce::File> files;
+        for (auto& where : soundsOf (kit))
+        {
+            const auto file = drives::fileFor (where);
+            std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
+            if (reader == nullptr || reader->sampleRate <= 0) continue;
+            const int channels = (int) juce::jlimit (1u, 2u, reader->numChannels);
+            const int n = (int) juce::jmin ((juce::int64) (reader->sampleRate * 8.0), reader->lengthInSamples);
+            if (n <= 0) continue;
+            juce::AudioBuffer<float> audio (channels, n);
+            reader->read (&audio, 0, n, 0, true, channels > 1);
+            const double rate = reader->sampleRate;
+            const auto tmp = dir.getNonexistentChildFile ("packing", ".flac", false);
+            {
+                std::unique_ptr<juce::FileOutputStream> out (tmp.createOutputStream());
+                if (out == nullptr) continue;
+                std::unique_ptr<juce::AudioFormatWriter> w (flac.createWriterFor (out.get(), juce::jmin (rate, 96000.0), (unsigned int) channels, 16, {}, 0));
+                if (w == nullptr) { tmp.deleteFile(); continue; }
+                out.release();                     // (the writer owns it now)
+                w->writeFromAudioSampleBuffer (audio, 0, n);
+            }
+            const auto hash = ga::Connection::hashOf (tmp);
+            const auto blob = dir.getChildFile (hash.substring (0, 16) + ".flac");
+            if (! blob.existsAsFile()) tmp.moveFileTo (blob); else tmp.deleteFile();
+            juce::DynamicObject::Ptr o = new juce::DynamicObject();
+            o->setProperty ("where", where);
+            o->setProperty ("blob", hash);
+            o->setProperty ("name", file.getFileNameWithoutExtension());
+            list.add (juce::var (o.get()));
+            files.add (blob);
+        }
+        juce::DynamicObject::Ptr o = new juce::DynamicObject();
+        o->setProperty ("kit", kit.id);
+        o->setProperty ("sounds", list);
+        sync.save (packedKind, kit.id, kit.name, juce::JSON::toString (juce::var (o.get()), true), files, true);
+        // (blobs no packed kit uses any more are let go)
+        std::set<juce::String> used;
+        for (auto& item : sync.items (packedKind))
+            for (auto& ps : packedSoundsOf (item)) used.insert (ps.blob.substring (0, 16));
+        for (auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.flac"))
+            if (used.count (f.getFileNameWithoutExtension()) == 0) f.deleteFile();
+    }
+
+    void Link::refreshPacked()
+    {
+        std::map<juce::String, Kit> saved;
+        for (auto& [f, k] : kitstore::listSaved()) saved.emplace (k.id, k);
+        for (auto& item : sync.items (packedKind))
+        {
+            const auto it = saved.find (item.id);
+            if (it == saved.end()) { sync.remove (packedKind, item.id); continue; }     // the kit was deleted
+            juce::StringArray packedWheres;
+            for (auto& ps : packedSoundsOf (item)) packedWheres.add (ps.where);
+            packedWheres.sort (false);
+            // its sounds changed since: packed again (only with every one of them here: a drive left unplugged
+            // doesn't unpack its sounds)
+            const auto now = soundsOf (it->second);
+            bool allHere = true;
+            for (auto& w : now) allHere = allHere && drives::fileFor (w).existsAsFile();
+            if (now != packedWheres && allHere) takeOnTrip (it->second, true);
+        }
+    }
+
+    void Link::fetchPacked()
+    {
+        const bool onSyncThread = ! juce::MessageManager::getInstance()->isThisTheMessageThread();
+        const auto dir = packedFolder (sync).getChildFile ("in");
+        dir.createDirectory();
+        std::map<juce::String, juce::File> index;
+        bool came = false;
+        std::set<juce::String> keep;
+        for (auto& item : sync.items (packedKind))
+            for (auto& ps : packedSoundsOf (item))
+            {
+                if (ps.blob.length() < 16 || ps.where.isEmpty()) continue;
+                const auto f = dir.getChildFile (ps.blob.substring (0, 16) + ".flac");
+                keep.insert (f.getFileName());
+                if (! f.existsAsFile())
+                {
+                    if (! onSyncThread || ! sync.fetchFile (ps.blob, f)) continue;
+                    came = true;
+                }
+                index[ps.where] = f;
+            }
+        for (auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.flac"))
+            if (keep.count (f.getFileName()) == 0) f.deleteFile();          // (unpacked at home: let go here)
+        {
+            const juce::ScopedLock sl (packedLock);
+            if (index == packedSounds && ! came) return;
+            packedSounds = std::move (index);
+        }
+        render::forgetSubstitutes();
+        clearRenderCache();
+        juce::WeakReference<Link> self (this);
+        juce::MessageManager::callAsync ([self] { if (auto* l = self.get()) l->listeners.call ([] (Listener& x) { x.soundsArrived(); }); });
+    }
+
+    std::optional<render::Substitute> Link::substituteFor (const juce::String& path)
+    {
+        const auto where = drives::portable (path);
+        juce::File packed;
+        {
+            const juce::ScopedLock sl (packedLock);
+            if (const auto it = packedSounds.find (where); it != packedSounds.end()) packed = it->second;
+        }
+        if (packed.existsAsFile())
+        {
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (packed)); r != nullptr && r->sampleRate > 0)
+            {
+                render::Substitute sub;
+                sub.packed = true;
+                sub.sampleRate = r->sampleRate;
+                const int n = (int) juce::jmin ((juce::int64) (r->sampleRate * 20.0), r->lengthInSamples);
+                sub.audio.setSize ((int) juce::jlimit (1u, 2u, r->numChannels), juce::jmax (1, n));
+                r->read (&sub.audio, 0, n, 0, true, sub.audio.getNumChannels() > 1);
+                return sub;
+            }
+        }
+        // a stand-in made to what the home computer measured
+        const auto lib = homeLibrary();
+        if (lib == nullptr) return {};
+        const auto* info = lib->find (where);
+        if (info == nullptr) return {};
+        render::Substitute sub;
+        sub.sampleRate = 44100.0;
+        sub.audio = standin::make (*info, sub.sampleRate);
+        return sub;
+    }
+
+    Link::Heard Link::heardAs (const juce::String& path)
+    {
+        if (drives::fileFor (path).existsAsFile()) return Heard::file;
+        const auto where = drives::portable (path);
+        {
+            const juce::ScopedLock sl (packedLock);
+            if (const auto it = packedSounds.find (where); it != packedSounds.end() && it->second.existsAsFile()) return Heard::packed;
+        }
+        const auto lib = homeLibrary();
+        return lib != nullptr && lib->find (where) != nullptr ? Heard::standIn : Heard::silent;
+    }
+
+    int Link::standIns (const Kit& k)
+    {
+        int n = 0;
+        for (auto& st : k.slots)
+            if (! st.isEmpty() && heardAs (st.path) == Heard::standIn) ++n;
+        return n;
     }
 }

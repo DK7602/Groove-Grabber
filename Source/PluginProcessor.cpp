@@ -195,7 +195,15 @@ void GrooveGrabberProcessor::homeLibraryChanged()
     {
         remoteFxFrom = away;
         fxCatalog->setRemote (away != nullptr ? away->fx : std::map<juce::String, juce::var>());
+        if (! kits.empty()) renderKits();        // (sounds not on this computer: stand-ins now)
     }
+    sendChangeMessage();
+}
+
+void GrooveGrabberProcessor::soundsArrived()
+{
+    renderKits();                  // (a packed kit's real sounds in place of stand-ins)
+    renderSauceKit();
     sendChangeMessage();
 }
 
