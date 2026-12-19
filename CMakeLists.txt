@@ -36,6 +36,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND GG_FORMATS LV2)
 endif()
 
+# The Grabber Audio Cloud's shared piece (a copy: ThirdParty/grabber_cloud/README.md)
+juce_add_module(${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/grabber_cloud)
+
 juce_add_plugin(GrooveGrabber
     COMPANY_NAME                 "Grabber Audio"
     COMPANY_WEBSITE              "https://github.com/DK7602/Groove-Grabber"
@@ -48,6 +51,7 @@ juce_add_plugin(GrooveGrabber
     NEEDS_MIDI_INPUT             TRUE
     NEEDS_MIDI_OUTPUT            FALSE
     IS_MIDI_EFFECT               FALSE
+    NEEDS_CURL                   TRUE
     EDITOR_WANTS_KEYBOARD_FOCUS  TRUE
     COPY_PLUGIN_AFTER_BUILD      FALSE
     VST3_CATEGORIES              Instrument Drum Sampler
@@ -116,6 +120,7 @@ add_library(GGShared INTERFACE)
 target_include_directories(GGShared INTERFACE Source ThirdParty)    # (ThirdParty: Signalsmith Stretch, MIT)
 target_link_libraries(GGShared INTERFACE
     GrooveGrabberBinaryData
+    grabber_cloud
     juce::juce_audio_utils
     juce::juce_audio_formats
     juce::juce_dsp
@@ -126,7 +131,6 @@ target_link_libraries(GGShared INTERFACE
 
 set(GG_DEFS
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_USE_FLAC=1
     JUCE_USE_OGGVORBIS=1
@@ -156,7 +160,7 @@ target_compile_definitions(GrooveGrabber PUBLIC JUCE_MODAL_LOOPS_PERMITTED=0)
 # Headless test runner: unit tests for the engine + UI screenshots
 # ------------------------------------------------------------------------------------------------
 if(GG_BUILD_TESTS)
-    juce_add_console_app(GGTests PRODUCT_NAME "GGTests")
+    juce_add_console_app(GGTests PRODUCT_NAME "GGTests" NEEDS_CURL TRUE)
     target_sources(GGTests PRIVATE Tests/TestMain.cpp Tests/TestSounds.cpp Tests/TestScreens.cpp Tests/TestHost.cpp Tests/TestTutorial.cpp ${GG_CORE_SOURCES} ${GG_UI_SOURCES})
     target_compile_definitions(GGTests PRIVATE GG_TEST_RUNNER=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_PLUGINHOST_VST3=1
         GG_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests")

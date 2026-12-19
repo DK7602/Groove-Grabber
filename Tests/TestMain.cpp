@@ -23,6 +23,7 @@
 #include "core/Fx.h"
 #include "core/SampleRender.h"
 #include "core/SongImport.h"
+#include <grabber_cloud/grabber_cloud.h>
 #include <juce_events/juce_events.h>
 #include <cmath>
 #include <iostream>
@@ -2220,6 +2221,20 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     juce::StringArray args;
     for (int i = 1; i < argc; ++i) args.add (argv[i]);
+
+    // the Grabber Audio Cloud's shared folder (settings, the installed apps): a made-up one, never the real one. The
+    // plug-in --host loads has its own copy of the cloud's code: it reads the environment variable.
+    {
+        const auto shared = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("GrooveGrabberTests-GrabberAudio");
+        shared.deleteRecursively();
+        shared.createDirectory();
+       #if JUCE_WINDOWS
+        _putenv_s ("GRABBER_AUDIO_TEST_FOLDER", shared.getFullPathName().toRawUTF8());
+       #else
+        setenv ("GRABBER_AUDIO_TEST_FOLDER", shared.getFullPathName().toRawUTF8(), 1);
+       #endif
+        ga::setSharedFolderForTests (shared);
+    }
 
     // GGTests --host <plug-in>: load the built plug-in like a DAW would, and nothing else
     if (const int h = args.indexOf ("--host"); h >= 0 && h + 1 < args.size())

@@ -27,6 +27,12 @@ xvfb-run -a ./build/GGTests_artefacts/Release/GGTests --host "build/GrooveGrabbe
 4. `gh run watch <id> -R DK7602/Groove-Grabber --exit-status`. Artifact and log downloads are blocked by the proxy. Read the Windows host-test result from the job's annotations: `gh api repos/DK7602/Groove-Grabber/check-runs/<job id>/annotations`.
 5. Give the user the run URL (artifact "Groove-Grabber-Windows").
 
+## The Grabber Audio Cloud (working away from home)
+
+Groove Grabber's part of the cloud (step 3 of `docs/CLOUD-PLAN.md` in Song Savant) is tracked in
+`docs/CLOUD-PROGRESS.md`: carry on from the first unticked item, committing and pushing after each piece. The shared
+code is a copy of Grabber-Audio-Cloud's `client/grabber_cloud` in `ThirdParty/grabber_cloud` (change it there first).
+
 ## Where things are
 
 - `Source/core/Analyzer.*`: what each sound is.

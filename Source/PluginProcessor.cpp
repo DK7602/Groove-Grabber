@@ -2,10 +2,33 @@
 #include "core/KitNames.h"
 #include "core/MyGrooves.h"
 #include "PluginEditor.h"
+#include <grabber_cloud/grabber_cloud.h>
+
+namespace
+{
+    // "Groove Grabber is on this computer" (the Grabber Audio Cloud's "only what you have": Song Savant offers its
+    // Groove Grabber options, Koolaid Man its Sync, only where the app is installed)
+    void markGrooveGrabberInstalled (juce::AudioProcessor::WrapperType type)
+    {
+        auto format = ga::Format::standalone;
+        auto file = juce::File::getSpecialLocation (juce::File::currentApplicationFile);
+        if (type != juce::AudioProcessor::wrapperType_Standalone && type != juce::AudioProcessor::wrapperType_Undefined)
+        {
+            format = type == juce::AudioProcessor::wrapperType_AudioUnit ? ga::Format::au
+                   : type == juce::AudioProcessor::wrapperType_LV2 ? ga::Format::lv2 : ga::Format::vst3;
+            // the plug-in's own file, or the bundle (Groove Grabber.vst3) it's inside
+            file = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+            for (auto f = file; f.getParentDirectory() != f; f = f.getParentDirectory())
+                if (f.hasFileExtension ("vst3;component;lv2")) { file = f; break; }
+        }
+        ga::markInstalled (ga::apps::grooveGrabber, GG_VERSION, format, file);
+    }
+}
 
 GrooveGrabberProcessor::GrooveGrabberProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
+    markGrooveGrabberInstalled (wrapperType);
     options.character = options.center();
     seed = (juce::uint32) juce::Time::currentTimeMillis();
     player.setGroove (&gg::grooveFor (grooveId));
