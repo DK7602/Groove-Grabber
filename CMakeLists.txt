@@ -93,6 +93,7 @@ set(GG_CORE_SOURCES
     Source/core/SongAnalysis.cpp
     Source/core/SongImport.cpp
     Source/core/Settings.cpp
+    Source/core/Drives.cpp
     Source/core/Sauce.cpp
     Source/core/Daws.cpp
     Source/core/MyGrooves.cpp

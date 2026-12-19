@@ -1,4 +1,5 @@
 #include "Kit.h"
+#include "Drives.h"
 #include "Settings.h"
 #include <cmath>
 
@@ -15,6 +16,8 @@ namespace gg
     {
         auto* o = new juce::DynamicObject();
         o->setProperty ("path", path);
+        // the drive rule: the sound by its drive too, so the kit finds it under another letter (or on another computer)
+        if (const auto where = drives::portable (path); where != path) o->setProperty ("where", where);
         if (autoTune != 0)    o->setProperty ("autoTune", autoTune);
         if (userTune != 0)    o->setProperty ("tune", userTune);
         if (startMs != 0)     o->setProperty ("start", startMs);
@@ -35,6 +38,13 @@ namespace gg
     {
         SlotState s;
         s.path = v["path"].toString();
+        // not where it was (another letter, another computer): found by its drive; its drive not plugged in, the sound
+        // is kept by it (a stand-in can play it away from home, and it's found again when the drive is back)
+        if (const auto where = v.getProperty ("where", {}).toString(); where.isNotEmpty() && ! juce::File (s.path).existsAsFile())
+        {
+            const auto placed = drives::place (where);
+            s.path = placed.connected && juce::File (placed.path).existsAsFile() ? placed.path : where;
+        }
         // anything read from a file is kept inside the ranges the controls allow
         auto num = [&v] (const char* key, double fallback, double lo, double hi)
         {

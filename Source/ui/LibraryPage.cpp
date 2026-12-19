@@ -11,7 +11,7 @@ namespace ggui
         class SourceRow : public juce::Component
         {
         public:
-            SourceRow (GrooveGrabberProcessor& p, int i, const gg::SourceFolder& s) : proc (p), index (i), folder (s.folder)
+            SourceRow (GrooveGrabberProcessor& p, int i, const gg::SourceFolder& s) : proc (p), index (i), folder (s.folder), connected (s.connected), drive (s.drive)
             {
                 for (int k = 0; k < (int) gg::Source::count; ++k) kind.addItem (gg::sourceName ((gg::Source) k), k + 1);
                 kind.setSelectedId ((int) s.kind + 1, juce::dontSendNotification);
@@ -52,7 +52,14 @@ namespace ggui
                 g.setColour (p.dim);
                 g.setFont (uiFont (12.5f, false));
                 g.drawFittedText (folder.getParentDirectory().getFullPathName(), r, juce::Justification::topLeft, 1, 0.6f);
-                if (! folder.isDirectory())
+                if (! connected)
+                {
+                    // the drive rule: its sounds are kept, and come back when the drive does (any letter)
+                    g.setColour (p.amber);
+                    g.drawText ((drive.isNotEmpty() ? drive : juce::String ("its drive")) + " not plugged in",
+                                getLocalBounds().withTrimmedRight (236), juce::Justification::centredRight);
+                }
+                else if (! folder.isDirectory())
                 {
                     g.setColour (p.red);
                     g.drawText ("missing", getLocalBounds().withTrimmedRight (236), juce::Justification::centredRight);
@@ -62,6 +69,8 @@ namespace ggui
             GrooveGrabberProcessor& proc;
             int index;
             juce::File folder;
+            bool connected = true;
+            juce::String drive;
             juce::ComboBox kind;
             juce::ToggleButton enabled;
             IconButton remove { "remove", Icon::close }, reveal { "reveal", Icon::folder };

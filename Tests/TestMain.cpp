@@ -23,6 +23,7 @@
 #include "core/Fx.h"
 #include "core/SampleRender.h"
 #include "core/SongImport.h"
+#include "core/Drives.h"
 #include <grabber_cloud/grabber_cloud.h>
 #include <juce_events/juce_events.h>
 #include <cmath>
@@ -369,6 +370,120 @@ namespace
     }
 
     //==============================================================================
+    //==============================================================================
+    // The Grabber Audio Cloud's drive rule: a SanDisk that's E: at home, D: on the laptop, unplugged, then F:
+    void testDrives (const std::vector<Expected>& expected)
+    {
+        section ("The drive rule: sounds found by their drive, not its letter");
+        const auto root = testRoot().getChildFile ("Drives");
+        const auto e = root.getChildFile ("E"), d = root.getChildFile ("D"), f = root.getChildFile ("F");
+        const auto pack = e.getChildFile ("Samples/Dusty Pack");
+        pack.createDirectory();
+        int copied = 0;
+        for (auto& x : expected)
+            if (copied < 3 && x.file.getParentDirectory().getFileName() != "Mystery" && gg::catIsKitSound (x.cat))
+                if (x.file.copyFileTo (pack.getChildFile (x.file.getFileName()))) ++copied;
+        ga::setHomeForTests (root.getChildFile ("Home"));
+        auto plugIn = [] (const juce::File& at)
+        {
+            ga::setVolumesForTests ([at] { return std::vector<ga::Volume> { { "1A2B-3C4D", "SanDisk Extreme", at, false, true } }; });
+            gg::drives::forget();
+        };
+        auto unplug = [] { ga::setVolumesForTests ([] { return std::vector<ga::Volume> {}; }); gg::drives::forget(); };
+        auto setHome = [] (const juce::String& h)
+        {
+           #if JUCE_WINDOWS
+            _putenv_s ("GG_TEST_HOME", h.toRawUTF8());
+           #else
+            setenv ("GG_TEST_HOME", h.toRawUTF8(), 1);
+           #endif
+        };
+        const auto oldHome = juce::SystemStats::getEnvironmentVariable ("GG_TEST_HOME", {});
+        setHome (root.getChildFile ("GGHome").getFullPathName());
+        auto scan = [] (gg::Library& lib)
+        {
+            lib.startScan();
+            for (int i = 0; i < 600 && lib.isScanning(); ++i) juce::Thread::sleep (50);
+        };
+        auto under = [] (const gg::Library& lib, const juce::File& folder)
+        {
+            int n = 0;
+            for (auto& snd : *lib.getSounds()) if (juce::File (snd.path).isAChildOf (folder)) ++n;
+            return n;
+        };
+        auto favourites = [] (const gg::Library& lib)
+        {
+            int n = 0;
+            for (auto& snd : *lib.getSounds()) if (snd.rating == 1) ++n;
+            return n;
+        };
+
+        plugIn (e);
+        {
+            juce::SharedResourcePointer<gg::Library> lib;
+            lib->addSource (e.getChildFile ("Samples"), gg::Source::packs);
+            for (int i = 0; i < 100 && ! lib->isScanning() && lib->getSounds()->empty(); ++i) juce::Thread::sleep (20);
+            for (int i = 0; i < 600 && lib->isScanning(); ++i) juce::Thread::sleep (50);
+            check (copied == 3 && under (*lib, e) == 3, "at home: the SanDisk (E:) has 3 sounds");
+            if (! lib->getSounds()->empty()) lib->setRating (lib->getSounds()->front().path, 1);
+            const auto src = lib->getSources();
+            check (src.size() >= 1 && src.back().where == "vol|1A2B-3C4D|SanDisk Extreme|Samples", "the folder is kept by its drive: " + (src.empty() ? juce::String() : src.back().where));
+        }
+        e.moveFileTo (d);
+        plugIn (d);
+        {
+            juce::SharedResourcePointer<gg::Library> lib;
+            check (under (*lib, d) == 3 && favourites (*lib) == 1, "the same SanDisk as D: (the laptop, or another day): every sound and your favourite, nothing read again");
+            scan (*lib);
+            check (under (*lib, d) == 3 && favourites (*lib) == 1 && ! lib->getStatus().contains ("new"), "and a scan finds nothing new: " + lib->getStatus());
+            check (! lib->getSources().empty() && lib->getSources().back().folder == d.getChildFile ("Samples"), "the folder is found on D:");
+        }
+        const auto gone = root.getChildFile ("Unplugged");
+        d.moveFileTo (gone);
+        unplug();
+        {
+            juce::SharedResourcePointer<gg::Library> lib;
+            scan (*lib);
+            const auto src = lib->getSources();
+            check (lib->getSounds()->empty() && lib->countNotConnected() == 3 && lib->drivesNotConnected().contains ("SanDisk Extreme"),
+                   "unplugged: its sounds are set aside, not removed (" + juce::String (lib->countNotConnected()) + ")");
+            check (! src.empty() && ! src.back().connected && src.back().drive == "SanDisk Extreme", "the folder says its drive isn't plugged in");
+            check (lib->getStatus().contains ("SanDisk Extreme"), "the LIBRARY says where they are: " + lib->getStatus());
+        }
+        gone.moveFileTo (f);
+        plugIn (f);
+        {
+            juce::SharedResourcePointer<gg::Library> lib;
+            check (under (*lib, f) == 3 && favourites (*lib) == 1 && lib->countNotConnected() == 0, "plugged in again as F:: every sound back, with your favourite");
+            scan (*lib);
+            check (under (*lib, f) == 3 && favourites (*lib) == 1 && ! lib->getStatus().contains ("new"), "nothing analysed again");
+        }
+
+        // a kit's sounds: found by their drive too
+        {
+            gg::SlotState st;
+            st.path = f.getChildFile ("Samples/Dusty Pack").findChildFiles (juce::File::findFiles, false)[0].getFullPathName();
+            const auto saved = st.toVar();
+            check (saved.getProperty ("where", {}).toString().startsWith ("vol|1A2B-3C4D|SanDisk Extreme|Samples/Dusty Pack/"), "a kit keeps each sound's drive");
+            const auto atF = st.path;
+            f.moveFileTo (e);
+            plugIn (e);
+            const auto back = gg::SlotState::fromVar (saved);
+            check (back.path == e.getChildFile ("Samples/Dusty Pack").getChildFile (juce::File (atF).getFileName()).getFullPathName(),
+                   "a saved kit opened with the SanDisk on another letter finds its sounds: " + back.path);
+            gg::AudioCache cache;
+            check (cache.get (saved.getProperty ("where", {}).toString()) != nullptr, "a sound kept by its drive plays");
+            unplug();
+            const auto away = gg::SlotState::fromVar (saved);
+            gg::AudioCache fresh;
+            check (ga::isPortable (away.path) && fresh.get (away.path) == nullptr, "its drive not plugged in: the kit keeps the sound by its drive (silent until it's back)");
+        }
+        ga::setVolumesForTests (nullptr);
+        ga::setHomeForTests ({});
+        gg::drives::forget();
+        setHome (oldHome);
+    }
+
     gg::SoundListPtr scanLibrary (const std::vector<Expected>& expected)
     {
         section ("Analysis and classification");
@@ -2263,6 +2378,7 @@ int main (int argc, char** argv)
     testFallback();
     testCoach();
     testFx();
+    testDrives (expected);
     auto sounds = scanLibrary (expected);
     testGenerator (sounds);
     testPlayer (sounds);

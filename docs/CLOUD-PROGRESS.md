@@ -10,7 +10,7 @@ unticked item. Release: Groove Grabber 1.0.40 (version, Manual "Working away fro
         with the drives read once, added in Grabber-Audio-Cloud for the library); `NEEDS_CURL` on the plug-in and GGTests,
         curl on Linux (CMake + build.yml); the tests use a made-up shared folder (`GRABBER_AUDIO_TEST_FOLDER`)
 - [x] 2. "Only what you have": `ga::markInstalled` when the app or plug-in starts
-- [ ] 3. The drive rule: library folders, the library's sounds and saved kits' sounds kept by their drive; a drive
+- [x] 3. The drive rule: library folders, the library's sounds and saved kits' sounds kept by their drive; a drive
         that isn't plugged in keeps its sounds and marks ("not connected", never removed by a scan)
 - [ ] 4. `Source/core/CloudLink.*` (no UI): the home list up (`gg.library`: the measured sounds and the FX types, a
         gzipped file), away the generator picks from it; saved kits up and down (`gg.kit`, written into

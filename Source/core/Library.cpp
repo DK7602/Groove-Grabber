@@ -1,5 +1,6 @@
 #include "Library.h"
 #include "Analyzer.h"
+#include "Drives.h"
 #include <unordered_map>
 
 namespace gg
@@ -7,7 +8,8 @@ namespace gg
     namespace
     {
         constexpr int cacheMagic = 0x47474c31;   // "GGL1"
-        constexpr int cacheVersion = 4;   // 4: ringMs, pitchGlide, airFlatness (older caches are re-measured)
+        constexpr int cacheVersion = 5;   // 4: ringMs, pitchGlide, airFlatness (older caches are re-measured)
+                                          // 5: paths by their drive (core/Drives), sounds on a drive not plugged in kept
         // Bump when the classification rules change: cached sounds are re-sorted from their stored
         // measurements on the next start (no files are read again).
         constexpr int rulesVersion = 4;   // 4: one long build that peaks late is an effect, not a loop
@@ -157,6 +159,21 @@ namespace gg
         return c;
     }
 
+    int Library::countNotConnected() const
+    {
+        std::lock_guard<std::mutex> l (parkedLock);
+        return (int) parked.size();
+    }
+
+    juce::StringArray Library::drivesNotConnected() const
+    {
+        juce::StringArray names;
+        std::lock_guard<std::mutex> l (parkedLock);
+        for (auto& p : parked)
+            if (auto d = drives::place (p.path, {}).drive; d.isNotEmpty()) names.addIfNotAlreadyThere (d);
+        return names;
+    }
+
     juce::String Library::getStatus() const
     {
         const juce::ScopedLock sl (statusLock);
@@ -201,13 +218,25 @@ namespace gg
         const int rules = ver >= 3 ? in.readInt() : 1;
         const int count = in.readInt();
         if (count < 0 || count > 5000000) return false;       // a damaged file
-        SoundList list;
+        SoundList list, aside;
         list.reserve ((size_t) juce::jmin (count, 100000));
+        const auto vols = drives::now();
         for (int i = 0; i < count && ! in.isExhausted(); ++i)
         {
             SoundInfo s;
-            if (! s.read (in, ver)) break;
+            if (! s.read (in, juce::jmin (ver, 4))) break;
+            // found by its drive, whatever letter it has today; its drive not plugged in: kept aside
+            if (ver >= 5 && ga::isPortable (s.path))
+            {
+                const auto placed = drives::place (s.path, vols);
+                if (! placed.connected) { aside.push_back (std::move (s)); continue; }
+                s.path = placed.path;
+            }
             list.push_back (std::move (s));
+        }
+        {
+            std::lock_guard<std::mutex> l (parkedLock);
+            parked = std::move (aside);
         }
         cacheTimeOnDisk = f.getLastModificationTime();
         if (rules < rulesVersion)
@@ -243,8 +272,19 @@ namespace gg
             out.writeInt (cacheMagic);
             out.writeInt (cacheVersion);
             out.writeInt (rulesVersion);
-            out.writeInt ((int) list.size());
-            for (auto& s : list) s.write (out);
+            SoundList aside;
+            {
+                std::lock_guard<std::mutex> l (parkedLock);
+                aside = parked;
+            }
+            out.writeInt ((int) (list.size() + aside.size()));
+            const auto vols = drives::now();
+            for (auto s : list)
+            {
+                s.path = drives::portable (s.path, vols);     // (by its drive: another letter tomorrow is fine)
+                s.write (out);
+            }
+            for (auto& s : aside) s.write (out);
             out.flush();
             if (out.getStatus().failed()) return;
         }
@@ -301,10 +341,37 @@ namespace gg
             progress = 0.0f;
             { const juce::ScopedLock sl (statusLock); status = "Looking for sounds..."; }
 
+            // ---- the drive rule: sounds set aside come back when their drive is plugged in (any letter); the sounds
+            // of a folder whose drive has gone are set aside, never removed ----
+            drives::forget();
+            const auto vols = drives::now();
+            const auto sources = settings->getSources();
+            SoundList back, stillAside;
+            {
+                std::lock_guard<std::mutex> l (parkedLock);
+                for (auto& p : parked)
+                {
+                    const auto placed = drives::place (p.path, vols);
+                    if (placed.connected) { auto s = p; s.path = placed.path; back.push_back (std::move (s)); }
+                    else stillAside.push_back (p);
+                }
+            }
+            for (auto& src : sources)
+            {
+                if (src.connected || ! ga::isPortable (src.where)) continue;
+                for (auto& snd : *getSounds())
+                    if (juce::File (snd.path).isAChildOf (src.folder) && ! juce::File (snd.path).existsAsFile())
+                    {
+                        auto s = snd;
+                        s.path = src.where + "/" + juce::File (snd.path).getRelativePathFrom (src.folder).replaceCharacter ('\\', '/');
+                        stillAside.push_back (std::move (s));
+                    }
+            }
+
             // ---- what's on disk ----
             struct Item { juce::File file, root; Source kind; };
             std::vector<Item> items;
-            for (auto& src : settings->getSources())
+            for (auto& src : sources)
             {
                 if (! src.enabled || ! src.folder.isDirectory()) continue;
                 for (const auto& entry : juce::RangedDirectoryIterator (src.folder, true, "*", juce::File::findFiles))
@@ -320,6 +387,7 @@ namespace gg
             auto old = getSounds();
             std::unordered_map<std::string, const SoundInfo*> byPath;
             for (auto& s : *old) byPath[s.path.toStdString()] = &s;
+            for (auto& s : back) byPath[s.path.toStdString()] = &s;     // (measured before: not read again)
 
             SoundList result;
             result.reserve (items.size());
@@ -438,12 +506,29 @@ namespace gg
                          && juce::File (s.path).existsAsFile())
                         result.push_back (s);       // added while the scan ran
             }
+            {
+                // the ones set aside, less any the scan found after all
+                std::unordered_map<std::string, bool> found;
+                for (auto& r : result) found[drives::portable (r.path, vols).toStdString()] = true;
+                SoundList aside;
+                std::unordered_map<std::string, bool> once;
+                for (auto& a : stillAside)
+                    if (! found.count (a.path.toStdString()) && ! once.count (a.path.toStdString()))
+                    {
+                        once[a.path.toStdString()] = true;
+                        aside.push_back (a);
+                    }
+                std::lock_guard<std::mutex> l (parkedLock);
+                parked = std::move (aside);
+            }
             const int count = (int) result.size();
             publish (std::move (result));
             saveCache (*getSounds());
             {
+                const int away = countNotConnected();
                 const juce::ScopedLock sl (statusLock);
-                status = juce::String (count) + " sounds" + (total > 0 ? " (" + juce::String (total) + " new)" : juce::String());
+                status = juce::String (count) + " sounds" + (total > 0 ? " (" + juce::String (total) + " new)" : juce::String())
+                       + (away > 0 ? ", " + juce::String (away) + " more on " + drivesNotConnected().joinIntoString (", ") + " (not plugged in)" : juce::String());
             }
             progress = 1.0f;
         }

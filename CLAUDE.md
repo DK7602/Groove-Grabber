@@ -32,6 +32,12 @@ xvfb-run -a ./build/GGTests_artefacts/Release/GGTests --host "build/GrooveGrabbe
 Groove Grabber's part of the cloud (step 3 of `docs/CLOUD-PLAN.md` in Song Savant) is tracked in
 `docs/CLOUD-PROGRESS.md`: carry on from the first unticked item, committing and pushing after each piece. The shared
 code is a copy of Grabber-Audio-Cloud's `client/grabber_cloud` in `ThirdParty/grabber_cloud` (change it there first).
+- The drive rule (`Source/core/Drives.*`): a sound or folder on another drive is also kept by that drive ("vol|<id>|SanDisk
+  Extreme|Samples/..."), so another letter finds it. `drives::now()` reads the drives at most every 3 s (a library is
+  thousands of sounds); `portable` / `place` / `fileFor`. Library folders keep "where" in the settings (`SourceFolder::
+  connected`, `drive`); the library cache (version 5) keeps paths by drive and sets aside (`parked`, never removes) the
+  sounds of a drive that isn't plugged in; a kit's `SlotState` keeps "where" beside "path" (`fromVar` finds it, or keeps
+  the portable form while the drive is away); `AudioCache::get` reads a portable path wherever its drive is today.
 
 ## Where things are
 

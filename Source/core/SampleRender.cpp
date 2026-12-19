@@ -1,6 +1,7 @@
 #include "SampleRender.h"
 #include "signalsmith-stretch/signalsmith-stretch.h"   // (ThirdParty: MIT)
 #include "Analyzer.h"
+#include "Drives.h"
 #include <cmath>
 
 namespace gg
@@ -13,7 +14,8 @@ namespace gg
             if (it.path == path) { it.lastUse = counter; return it.entry; }
 
         if (! formatsReady) { formats.registerBasicFormats(); formatsReady = true; }
-        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (juce::File (path)));
+        // (a sound kept by its drive: wherever that drive is today)
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (drives::fileFor (path)));
         if (reader == nullptr || reader->sampleRate <= 0) return nullptr;
 
         auto e = std::make_shared<Entry>();

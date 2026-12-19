@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "Drives.h"
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -171,10 +172,18 @@ namespace gg
             for (auto& item : *a)
             {
                 SourceFolder s;
-                s.folder = juce::File (item["path"].toString());
+                const auto path = item["path"].toString();
                 s.kind = (Source) juce::jlimit (0, (int) Source::count - 1, (int) item["kind"]);
                 s.enabled = (bool) item.getProperty ("enabled", true);
-                if (juce::File::isAbsolutePath (s.folder.getFullPathName()))
+                // the drive rule: found by its drive (another letter today is fine); older settings have only "path"
+                s.where = item.getProperty ("where", {}).toString();
+                if (s.where.isEmpty() && juce::File::isAbsolutePath (path)) s.where = drives::portable (path);
+                const auto placed = drives::place (s.where);
+                s.connected = placed.connected;
+                s.drive = placed.drive;
+                s.folder = juce::File::isAbsolutePath (placed.path) ? juce::File (placed.path)
+                         : juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+                if (s.folder != juce::File())
                     out.push_back (s);
             }
         return out;
@@ -188,6 +197,9 @@ namespace gg
         {
             auto* o = new juce::DynamicObject();
             o->setProperty ("path", s.folder.getFullPathName());
+            // (a folder on a drive that isn't plugged in keeps the drive it was on)
+            const auto where = s.connected || s.where.isEmpty() ? drives::portable (s.folder.getFullPathName()) : s.where;
+            if (where != s.folder.getFullPathName()) o->setProperty ("where", where);
             o->setProperty ("kind", (int) s.kind);
             o->setProperty ("enabled", s.enabled);
             a.add (juce::var (o));
