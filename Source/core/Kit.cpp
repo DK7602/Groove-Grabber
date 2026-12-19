@@ -91,6 +91,7 @@ namespace gg
         o->setProperty ("bpm", bpm);
         o->setProperty ("tuneToKey", tuneToKey);
         o->setProperty ("favorite", favorite);
+        if (pickedAway) o->setProperty ("pickedAway", true);
         o->setProperty ("description", description);
         o->setProperty ("created", juce::String (created));
         o->setProperty ("size", size);
@@ -120,6 +121,7 @@ namespace gg
         if (! std::isfinite (k.bpm) || k.bpm < 0 || k.bpm > 300) k.bpm = 0;
         k.tuneToKey = (bool) v.getProperty ("tuneToKey", true);
         k.favorite = (bool) v.getProperty ("favorite", false);
+        k.pickedAway = (bool) v.getProperty ("pickedAway", false);
         k.description = v["description"].toString();
         k.created = v["created"].toString().getLargeIntValue();
         k.size = validKitSize ((int) v.getProperty ("size", defaultKitSize));
@@ -199,6 +201,48 @@ namespace gg
             const bool ok = f.deleteFile();
             removeFolderIfEmpty (f.getParentDirectory());
             return ok;
+        }
+
+        void backUp (const juce::File& f, const juce::String& why)
+        {
+            if (! f.existsAsFile()) return;
+            const auto dir = paths::appDataDir().getChildFile ("Kit Backups");
+            if (! dir.createDirectory()) return;
+            auto v = juce::JSON::parse (f);
+            if (auto* o = v.getDynamicObject()) o->setProperty ("backupReason", why);
+            const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S");
+            dir.getNonexistentChildFile (f.getFileNameWithoutExtension() + " " + stamp, ".ggkit", false)
+               .replaceWithText (v.isObject() ? juce::JSON::toString (v) : f.loadFileAsString());
+            auto files = dir.findChildFiles (juce::File::findFiles, false, "*.ggkit");
+            if (files.size() > 200)
+            {
+                std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
+                           { return a.getLastModificationTime() > b.getLastModificationTime(); });
+                for (int i = 200; i < files.size(); ++i) files.getReference (i).deleteFile();
+            }
+        }
+
+        juce::File saveFromCloud (const juce::String& text)
+        {
+            const auto k = Kit::fromVar (juce::JSON::parse (text));
+            if (! k.isValid() || k.id.isEmpty()) return {};
+            juce::File old;
+            for (auto& [file, kit] : listSaved())
+                if (kit.id == k.id) old = file;
+            if (old.existsAsFile()) backUp (old, "before the cloud brought a newer copy");
+            auto dir = folderFor (k.genre);
+            if (! dir.createDirectory()) dir = paths::kitsDir();
+            const auto name = paths::safeFileName (k.name.isNotEmpty() ? k.name : "Kit");
+            // the same name and folder: the file is written over; otherwise it moves to the new name
+            auto f = old.existsAsFile() && old.getParentDirectory() == dir && old.getFileNameWithoutExtension() == name
+                       ? old : dir.getNonexistentChildFile (name, ".ggkit", false);
+            if (! f.replaceWithText (text)) return {};
+            if (old.existsAsFile() && old != f)
+            {
+                old.deleteFile();
+                removeFolderIfEmpty (old.getParentDirectory());
+            }
+            return f;
         }
 
         static juce::File historyFile()     { return paths::appDataDir().getChildFile ("history.json"); }

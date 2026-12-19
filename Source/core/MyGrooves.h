@@ -48,5 +48,11 @@ namespace gg::mygrooves
     std::vector<Backup> backups();
     juce::String restore (const juce::File& backup);              // a new groove from a backup; returns its id
 
+    // The cloud (the other computer's My Grooves): a groove's file as it is (empty: no such groove), and a groove
+    // that came down, its text kept exactly, in place of the one with its id (backed up first) or as a new one.
+    // Returns the version it replaced (null: none); `written` says whether it was saved.
+    juce::String fileText (const juce::String& id);
+    std::shared_ptr<const Groove> putFromCloud (const juce::String& text, bool& written);
+
     void reloadForTests();                                        // forget what's in memory and read the folder again
 }

@@ -165,6 +165,12 @@ namespace gg
         return (int) parked.size();
     }
 
+    SoundList Library::notConnected() const
+    {
+        std::lock_guard<std::mutex> l (parkedLock);
+        return parked;
+    }
+
     juce::StringArray Library::drivesNotConnected() const
     {
         juce::StringArray names;

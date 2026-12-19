@@ -8,12 +8,14 @@
 #include "core/Exporter.h"
 #include "core/Fx.h"
 #include "core/SongImport.h"
+#include "core/CloudLink.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <map>
 
 class GrooveGrabberProcessor : public juce::AudioProcessor,
                                public juce::ChangeBroadcaster,
-                               private juce::ChangeListener
+                               private juce::ChangeListener,
+                               private gg::cloud::Link::Listener
 {
 public:
     GrooveGrabberProcessor();
@@ -162,6 +164,18 @@ public:
     // ---- library & settings ----
     juce::SharedResourcePointer<gg::Library> library;
     gg::Settings& getSettings()                    { return library->getSettings(); }
+    // The sounds kits are picked from: this computer's library, or, away from home (the cloud on, this computer
+    // "away"), the home computer's list once it has come down
+    gg::SoundListPtr soundsForKits() const;
+    bool pickingFromHome() const;                  // away, with the home computer's list
+    std::optional<gg::SoundInfo> findSound (const juce::String& path) const;   // in the library, or the home list away
+
+    // ---- the Grabber Audio Cloud (core/CloudLink): nothing happens until it's turned on (the CLOUD panel) ----
+    juce::SharedResourcePointer<gg::cloud::Link> cloud;
+    void startCloud();                             // the window opened: sync (when it's on), and send the home list
+    void publishLibraryToCloud();                  // the home computer: its list up (in the background; any change)
+    void kitSavedOrChanged()                       { cloud->kitsChanged(); }
+    void kitDeleted (const juce::String& kitId)    { cloud->kitDeleted (kitId); }
 
     // run something off the message / audio threads (rendering, export, harvest)
     void runInBackground (std::function<void()> job);
@@ -175,6 +189,13 @@ private:
     void renderSauceKit();
     void updatePlayerKit();          // SAUCE's own kit while SAUCE shows it, BUILD's picked kit otherwise
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    // the cloud (gg::cloud::Link::Listener)
+    void homeLibraryChanged() override;
+    void kitsArrived() override;
+    void groovesArrived (std::vector<std::shared_ptr<const gg::Groove>> replaced) override;
+    void onPurposeArrived (const juce::String& json) override;
+    std::atomic<bool> publishQueued { false };
+    std::shared_ptr<const gg::cloud::AwayLibrary> remoteFxFrom;     // the home list the FX sorting was taken from
     juce::String makeState();
     void applyState (const juce::String&);
     void renderKits();

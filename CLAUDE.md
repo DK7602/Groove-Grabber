@@ -38,6 +38,15 @@ code is a copy of Grabber-Audio-Cloud's `client/grabber_cloud` in `ThirdParty/gr
   connected`, `drive`); the library cache (version 5) keeps paths by drive and sets aside (`parked`, never removes) the
   sounds of a drive that isn't plugged in; a kit's `SlotState` keeps "where" beside "path" (`fromVar` finds it, or keeps
   the portable form while the drive is away); `AudioCache::get` reads a portable path wherever its drive is today.
+- The link (`Source/core/CloudLink.*`, `gg::cloud::Link`, a SharedResourcePointer the processor listens to, started with
+  the window by `startCloud`): home publishes `gg.library` (`homeLibraryOf` -> `packLibrary`, no time inside so an
+  unchanged list isn't sent) after scans and FX sorting; away, `awayLibrary()` is that list placed on this computer
+  (`placeHere`, again when a drive comes or goes) and the processor's `soundsForKits()` / `findSound()` use it, so BUILD
+  picks the same samples; kits it picks say `pickedAway`. Saved kits (`gg.kit`) and My Grooves (`gg.groove`) go both
+  ways through `plan` (a pure step, like Song Savant's `planSongs`), their file text kept exactly
+  (`kitstore::saveFromCloud`, `mygrooves::putFromCloud`), a backup first (Kit Backups in app data, My Grooves/Backups).
+  Every kit save / delete and My Groove change calls the link (`kitSavedOrChanged`, `kitDeleted`, `groovesChanged`...).
+  `testCloud` runs it offline (server 127.0.0.1:9; `cloudtest::editCopy` writes what "came down" into Cloud/gg/sync.json).
 
 ## Where things are
 

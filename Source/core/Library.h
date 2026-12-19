@@ -60,6 +60,7 @@ namespace gg
         // marks, never removed; they're back as soon as the drive is (whatever letter it gets)
         int countNotConnected() const;
         juce::StringArray drivesNotConnected() const;   // their drives' names
+        SoundList notConnected() const;                 // those sounds (path: the portable form)
 
         juce::File getCacheFile() const;
         bool reloadIfChangedOnDisk();           // another Groove Grabber rescanned: pick it up

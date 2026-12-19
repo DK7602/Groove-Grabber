@@ -24,6 +24,8 @@
 #include "core/SampleRender.h"
 #include "core/SongImport.h"
 #include "core/Drives.h"
+#include "core/CloudLink.h"
+#include "PluginProcessor.h"
 #include <grabber_cloud/grabber_cloud.h>
 #include <juce_events/juce_events.h>
 #include <cmath>
@@ -1961,6 +1963,402 @@ namespace
         check (names.contains ("Closed Hat 1 (hard)"), "closed hat");
     }
 
+    namespace cloudtest
+    {
+        juce::String moduleAccount (const juce::String& code)
+        {
+            return ga::Connection::hashOf (juce::MemoryBlock (code.toRawUTF8(), code.getNumBytesAsUTF8())).substring (0, 16);
+        }
+
+        // As if these came down from the cloud: written straight into Groove Grabber's copy (Cloud/gg/sync.json)
+        void editCopy (const std::function<void (juce::Array<juce::var>& items, juce::Array<juce::var>& clashes)>& fn)
+        {
+            const auto file = ga::sharedFolder().getChildFile ("Cloud/gg/sync.json");
+            auto v = juce::JSON::parse (file);
+            if (! v.isObject()) v = juce::var (new juce::DynamicObject());
+            auto* o = v.getDynamicObject();
+            o->setProperty ("account", moduleAccount (ga::loadSettings().code));
+            juce::Array<juce::var> items, clashes;
+            if (auto* a = o->getProperty ("items").getArray()) items = *a;
+            if (auto* a = o->getProperty ("clashes").getArray()) clashes = *a;
+            fn (items, clashes);
+            o->setProperty ("items", items);
+            o->setProperty ("clashes", clashes);
+            if (! o->getProperty ("outbox").isArray()) o->setProperty ("outbox", juce::Array<juce::var>());
+            file.getParentDirectory().createDirectory();
+            file.replaceWithText (juce::JSON::toString (v, true));
+        }
+
+        void putItem (juce::Array<juce::var>& items, const ga::Item& item)
+        {
+            for (int i = items.size(); --i >= 0;)
+                if (items[i].getProperty ("kind", {}) == item.kind && items[i].getProperty ("id", {}) == item.id) items.remove (i);
+            items.add (item.toVar());
+        }
+
+        ga::Item item (const juce::String& kind, const juce::String& id, const juce::String& name, int rev, const juce::String& text, bool deleted = false)
+        {
+            ga::Item i;
+            i.kind = kind;
+            i.id = id;
+            i.name = name;
+            i.rev = rev;
+            i.device = "the-laptop";
+            i.modified = juce::Time::currentTimeMillis();
+            i.data = text;
+            i.deleted = deleted;
+            return i;
+        }
+
+        std::optional<gg::Kit> savedKit (const juce::String& id)
+        {
+            for (auto& [f, k] : gg::kitstore::listSaved()) if (k.id == id) return k;
+            return {};
+        }
+
+        int kitBackups()
+        {
+            return gg::paths::appDataDir().getChildFile ("Kit Backups").getNumberOfChildFiles (juce::File::findFiles, "*.ggkit");
+        }
+
+        int grooveBackupsWhy (const juce::String& why)
+        {
+            int n = 0;
+            for (auto& b : gg::mygrooves::backups()) if (b.why == why) ++n;
+            return n;
+        }
+
+        // a groove's file text as the other computer would send it (another name / swing)
+        juce::String grooveText (const juce::String& base, const juce::String& id, const juce::String& name, double swing)
+        {
+            auto v = juce::JSON::parse (base);
+            v.getDynamicObject()->setProperty ("id", id);
+            v.getDynamicObject()->setProperty ("name", name);
+            v.getDynamicObject()->setProperty ("swing", swing);
+            return juce::JSON::toString (v);
+        }
+    }
+
+    // The Grabber Audio Cloud: the home computer's sounds go up, the laptop picks kits from them; kits and My Grooves
+    // go both ways, never lost (offline here: nothing reaches a real cloud)
+    void testCloud (gg::SoundListPtr sounds)
+    {
+        section ("The Grabber Audio Cloud: working away from home");
+        namespace cl = gg::cloud;
+        namespace mg = gg::mygrooves;
+        using cloudtest::item;
+
+        check (! cl::Link::isOn() && ! cl::Link::isAway(), "the cloud starts off");
+        check (! ga::isInstalled (ga::apps::songSavant) && ! ga::isInstalled (ga::apps::koolaidMan),
+               "apps that aren't on this computer aren't installed (so nothing offers them)");
+
+        // ---- the home list: what was measured about every sound a kit could use, by its drive
+        const auto root = testRoot().getChildFile ("CloudDrive");
+        const auto sanDisk = root.getChildFile ("E");
+        ga::setHomeForTests (root.getChildFile ("Home"));
+        auto plugIn = [] (const juce::File& at)
+        {
+            ga::setVolumesForTests ([at] { return std::vector<ga::Volume> { { "1A2B-3C4D", "SanDisk Extreme", at, false, true } }; });
+            gg::drives::forget();
+        };
+        auto unplug = [] { ga::setVolumesForTests ([] { return std::vector<ga::Volume> {}; }); gg::drives::forget(); };
+        plugIn (sanDisk);
+        testRoot().getChildFile ("Library").copyDirectoryTo (sanDisk.getChildFile ("Samples"));
+        // the library as if it were on the SanDisk (E:), one sound hidden
+        gg::SoundList here;
+        for (auto s : *sounds)
+        {
+            s.path = sanDisk.getChildFile ("Samples").getChildFile (juce::File (s.path).getRelativePathFrom (testRoot().getChildFile ("Library"))).getFullPathName();
+            here.push_back (s);
+        }
+        int usable = 0;
+        for (auto& s : here) if (s.isUsable()) ++usable;
+        gg::SoundInfo* hideMe = nullptr;
+        for (auto& s : here) if (s.isUsable() && s.cat == gg::Cat::snare && hideMe == nullptr) hideMe = &s;
+        hideMe->hidden = true;
+        const auto hiddenPath = hideMe->path;
+        gg::SoundInfo gone;                      // on a drive that isn't plugged in at home today (kept aside)
+        gone = here.front();
+        gone.path = "vol|9999-0000|Old Drive|Kicks/Far Kick.wav";
+        gone.cat = gg::Cat::kick;
+        gone.hidden = false;
+        gone.rating = 0;
+        const auto home = cl::homeLibraryOf (here, { gone }, nullptr, "Home PC", gg::drives::now());
+        const auto bytes = cl::packLibrary (home);
+        const auto back = cl::unpackLibrary (bytes);
+        bool portable = true, same = back.has_value();
+        if (back)
+            for (size_t i = 0; i < back->sounds.size() && same; ++i)
+            {
+                const auto& b = back->sounds[i];
+                portable = portable && b.path.startsWith ("vol|");
+                for (auto& s : here)
+                    if (gg::drives::portable (s.path) == b.path)
+                        same = same && s.cat == b.cat && s.pitchHz == b.pitchHz && s.ringMs == b.ringMs && s.traits.punch == b.traits.punch
+                                    && s.rating == b.rating && s.pack == b.pack && s.measureVersion == b.measureVersion;
+            }
+        check (back.has_value() && (int) back->sounds.size() == usable - 1 + 1 && back->computer == "Home PC",
+               "the home list: every sound a kit could use (" + juce::String (back ? (int) back->sounds.size() : -1) + "), with what was measured");
+        check (same, "each sound's measurements and marks come through as they were");
+        check (portable, "each sound is kept by its drive (another letter on the laptop is fine)");
+        bool hiddenOut = true;
+        if (back) for (auto& b : back->sounds) if (b.path == gg::drives::portable (hiddenPath)) hiddenOut = false;
+        check (hiddenOut, "a sound you hid isn't in the home list");
+        check (cl::packLibrary (home).getSize() == bytes.getSize() && cl::packLibrary (home) == bytes, "the same sounds make the same list (an unchanged list isn't sent again)");
+        check (bytes.getSize() < 64 * 1024, "the list is small (" + juce::String ((int) bytes.getSize()) + " bytes)");
+
+        // ---- the laptop: the same sounds, wherever the SanDisk is
+        const auto laptopDrive = root.getChildFile ("D");
+        plugIn (laptopDrive);
+        const auto away = cl::placeHere (*back, gg::drives::now());
+        bool onD = true;
+        for (auto& s : *away.sounds)
+            if (! s.path.startsWith ("vol|9999")) onD = onD && juce::File (s.path).isAChildOf (laptopDrive);
+        check (onD && away.notHere == 1, "away with the SanDisk as D:: every sound is found on D: (the one on a drive left at home isn't)");
+        unplug();
+        const auto unplugged = cl::placeHere (*back, gg::drives::now());
+        check (unplugged.notHere == (int) back->sounds.size() && ga::isPortable (unplugged.sounds->front().path),
+               "away without the SanDisk: the sounds are kept by their drive (played by stand-ins)");
+
+        // picked from the home list: the very same samples it picks at home
+        {
+            gg::KitOptions o;
+            o.genre = gg::Genre::trap;
+            o.character = gg::genreCenter (o.genre);
+            o.key = 21;
+            plugIn (sanDisk);
+            gg::SoundList atHomeList;
+            for (auto& s : here) if (! s.hidden) atHomeList.push_back (s);
+            const auto atHome = gg::KitGenerator (std::make_shared<const gg::SoundList> (atHomeList), o).generateAll (11);
+            plugIn (laptopDrive);
+            plugIn (sanDisk);
+            const auto list = *cl::unpackLibrary (cl::packLibrary (cl::homeLibraryOf (here, {}, nullptr, "Home PC", gg::drives::now())));
+            plugIn (laptopDrive);
+            const auto onLaptop = gg::KitGenerator (cl::placeHere (list, gg::drives::now()).sounds, o).generateAll (11);
+            bool sameKits = atHome.size() == 4 && onLaptop.size() == 4;
+            for (size_t k = 0; sameKits && k < 4; ++k)
+                for (int s = 0; s < gg::numSlots; ++s)
+                {
+                    const auto& a = atHome[k].slots[(size_t) s];
+                    const auto& b = onLaptop[k].slots[(size_t) s];
+                    auto inPack = [] (const juce::String& p) { return p.fromFirstOccurrenceOf ("Samples/", false, false); };   // (E: at home, D: away)
+                    sameKits = sameKits && a.path.isEmpty() == b.path.isEmpty() && inPack (a.path) == inPack (b.path)
+                                        && std::abs (a.autoTune - b.autoTune) < 0.001f;
+                }
+            check (sameKits, "the laptop picks the very same samples (and tuning) from the home list as the home computer does");
+        }
+
+        // ---- the step that keeps a folder and the cloud the same (both computers' changes, nothing lost)
+        {
+            std::vector<ga::Item> inCloud { item ("gg.kit", "a", "A", 2, "A2"), item ("gg.kit", "b", "B", 1, "B1"), item ("gg.kit", "c", "C", 3, "C3"),
+                                            item ("gg.kit", "d", "D", 1, "D1"), item ("gg.kit", "e", "E", 4, "E4"), item ("gg.kit", "x", "X", 1, "X1") };
+            std::map<juce::String, juce::String> mine { { "a", "A1" }, { "b", "B2" }, { "c", "C2" }, { "e", "E4" }, { "f", "F1" },
+                                                       { "g", "G1" }, { "h", "H2" }, { "x", "Xmine" } };
+            cl::ItemStates st { { "a", { 1, cl::hashOf ("A1") } }, { "b", { 1, cl::hashOf ("B1") } }, { "c", { 2, cl::hashOf ("C1") } },
+                                { "e", { 4, cl::hashOf ("E4") } }, { "g", { 1, cl::hashOf ("G1") } }, { "h", { 1, cl::hashOf ("H1") } } };
+            const auto p = cl::plan (inCloud, mine, st, { "x" });
+            auto downloads = [&p] (const juce::String& id) { for (auto& i : p.download) if (i.id == id) return true; return false; };
+            check (downloads ("a"), "changed on the other computer only: it comes down");
+            check (p.upload.contains ("b"), "changed here only: it goes up");
+            check (p.keepBoth.contains ("c"), "changed on both: both are kept");
+            check (downloads ("d"), "new on the other computer: it comes down");
+            check (! downloads ("e") && ! p.upload.contains ("e"), "the same on both: nothing to do");
+            check (p.upload.contains ("f"), "new here: it goes up");
+            check (p.removeHere.contains ("g"), "deleted on the other computer, not changed here: it goes here too");
+            check (p.upload.contains ("h") && ! p.removeHere.contains ("h"), "deleted there but changed here: yours is kept (and goes up)");
+            check (! downloads ("x") && ! p.upload.contains ("x"), "one waiting for you to choose is left alone");
+        }
+
+        // ---- turned on, as the home computer (offline: nothing reaches a real cloud)
+        auto settings = ga::loadSettings();
+        settings.code = ga::newSyncCode();
+        settings.serverUrl = "http://127.0.0.1:9";
+        settings.role = ga::Role::home;
+        settings.deviceName = "Home PC";
+        ga::saveSettings (settings);
+        check (cl::Link::isOn() && cl::Link::isHome(), "on, as the home computer");
+        plugIn (sanDisk);
+        {
+            cl::Link link;
+            link.publishLibrary (here, { gone }, nullptr);
+            const auto lib = link.sync.item ("gg.library", "home");
+            check (lib && (int) juce::JSON::parse (lib->data).getProperty ("count", 0) == usable,
+                   "the home computer puts its list in the cloud (kept here until it's online)");
+            const int waiting = link.waiting();
+            link.publishLibrary (here, { gone }, nullptr);
+            check (link.waiting() == waiting && link.sync.item ("gg.library", "home")->data == lib->data, "the same list isn't sent twice");
+
+            // ---- kits
+            gg::KitOptions o;
+            o.genre = gg::Genre::boomBap;
+            o.character = gg::genreCenter (o.genre);
+            auto kit = gg::KitGenerator (sounds, o).generateAll (3)[0];
+            kit.name = "Cloud Kit";
+            const auto kitFile = gg::kitstore::save (kit);
+            link.kitsChanged();
+            auto it = link.sync.item ("gg.kit", kit.id);
+            check (it && it->data == kitFile.loadFileAsString() && it->name == "Cloud Kit", "saving a kit puts it in the cloud");
+
+            // a kit picked on the laptop, its sounds on the SanDisk (D: there): opens at home with its sounds on E:
+            auto lap = kit;
+            lap.id = "lapkit000001";
+            lap.name = "Beach Kit";
+            lap.pickedAway = true;
+            plugIn (laptopDrive);
+            for (auto& sl : lap.slots)
+                if (! sl.isEmpty())
+                    sl.path = laptopDrive.getChildFile ("Samples").getChildFile (juce::File (sl.path).getRelativePathFrom (testRoot().getChildFile ("Library"))).getFullPathName();
+            const auto lapText = juce::JSON::toString (lap.toVar());
+            plugIn (sanDisk);
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, item ("gg.kit", lap.id, lap.name, 1, lapText)); });
+            link.keepInStep();
+            auto got = cloudtest::savedKit (lap.id);
+            bool onE = got.has_value();
+            if (got) for (auto& sl : got->slots) if (! sl.isEmpty()) onE = onE && juce::File (sl.path).isAChildOf (sanDisk);
+            check (got.has_value() && got->pickedAway && got->name == "Beach Kit", "a kit saved on the laptop is in MY KITS at home (marked as picked away)");
+            check (onE, "at home it's built from the real files (the SanDisk is E: here)");
+            check (got && gg::kitstore::folderFor (got->genre).getChildFile ("Beach Kit.ggkit").loadFileAsString() == lapText,
+                   "its file is the laptop's exactly (Song Savant's drum card reads it there)");
+
+            // changed there: the new copy comes down, the old one is kept in Kit Backups
+            const int kb = cloudtest::kitBackups();
+            lap.bpm = 97;
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, item ("gg.kit", lap.id, lap.name, 2, juce::JSON::toString (lap.toVar()))); });
+            link.keepInStep();
+            got = cloudtest::savedKit (lap.id);
+            check (got && std::abs (got->bpm - 97) < 0.01 && cloudtest::kitBackups() == kb + 1, "changed on the laptop: the new copy comes down (the old one is in Kit Backups)");
+
+            // deleted there: gone here too, with a copy kept
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, item ("gg.kit", lap.id, lap.name, 3, {}, true)); });
+            link.keepInStep();
+            check (! cloudtest::savedKit (lap.id).has_value() && cloudtest::kitBackups() == kb + 2, "deleted on the laptop: deleted here, with a copy in Kit Backups");
+
+            // deleted here: deleted in the cloud
+            for (auto& [f, k] : gg::kitstore::listSaved()) if (k.id == kit.id) gg::kitstore::remove (f);
+            link.kitDeleted (kit.id);
+            link.keepInStep();
+            check (! link.sync.item ("gg.kit", kit.id).has_value() && ! cloudtest::savedKit (kit.id).has_value(), "a kit deleted here is deleted in the cloud (and doesn't come back)");
+
+            // ---- My Grooves
+            mg::reloadForTests();
+            const auto gid = mg::save (gg::grooveFor ("boombap1"), "Cloud Groove", gg::Genre::boomBap, "hiphop.boombap");
+            link.groovesChanged();
+            auto gi = link.sync.item ("gg.groove", gid);
+            check (gid.isNotEmpty() && gi && gi->data == mg::fileText (gid) && gi->name == "Cloud Groove", "saving a My Groove puts it in the cloud");
+            const auto base = mg::fileText (gid);
+
+            const auto lapId = "my.laptopgroove00000000000000000001";
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, item ("gg.groove", lapId, "Road Groove", 1, cloudtest::grooveText (base, lapId, "Road Groove", 0.1))); });
+            link.keepInStep();
+            check (mg::find (lapId) != nullptr && mg::find (lapId)->name == "Road Groove", "a groove saved on the laptop is in MY GROOVES at home");
+
+            const int gb = cloudtest::grooveBackupsWhy ("before the cloud brought a newer copy");
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, item ("gg.groove", lapId, "Road Groove", 2, cloudtest::grooveText (base, lapId, "Road Groove", 0.2))); });
+            link.keepInStep();
+            check (mg::find (lapId) != nullptr && std::abs (mg::find (lapId)->swing - 0.2f) < 0.001f
+                     && cloudtest::grooveBackupsWhy ("before the cloud brought a newer copy") == gb + 1,
+                   "changed on the laptop: the new copy comes down (the old one is in Backups)");
+
+            // changed on both before either synced: yours stays as "Name (Home PC)", the laptop's takes its place
+            mg::update (lapId, mg::find (lapId)->hits, 0.25f);
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, item ("gg.groove", lapId, "Road Groove", 3, cloudtest::grooveText (base, lapId, "Road Groove", 0.3))); });
+            link.keepInStep();
+            const gg::Groove* copy = nullptr;
+            for (auto& e : mg::list()) if (e.groove->name == "Road Groove (Home PC)") copy = e.groove.get();
+            check (copy != nullptr && std::abs (copy->swing - 0.25f) < 0.001f && std::abs (mg::find (lapId)->swing - 0.3f) < 0.001f,
+                   "changed on both computers: yours is kept as \"Road Groove (Home PC)\", the laptop's as \"Road Groove\"");
+
+            // a clash the cloud found: you choose, nothing is lost
+            {
+                const auto cid = "my.clashgroove000000000000000000001";
+                const auto mineText = cloudtest::grooveText (base, cid, "Clash Groove", 0.05);
+                bool written = false;
+                mg::putFromCloud (mineText, written);
+                cloudtest::editCopy ([&] (auto& items, auto& clashes)
+                {
+                    auto t = item ("gg.groove", cid, "Clash Groove", 2, cloudtest::grooveText (base, cid, "Clash Groove", 0.15));
+                    cloudtest::putItem (items, t);
+                    juce::DynamicObject::Ptr c = new juce::DynamicObject();
+                    auto m = item ("gg.groove", cid, "Clash Groove", 1, mineText);
+                    m.device = ga::loadSettings().deviceId;
+                    c->setProperty ("mine", m.toVar());
+                    c->setProperty ("files", juce::Array<juce::var>());
+                    c->setProperty ("theirs", t.toVar());
+                    clashes.add (juce::var (c.get()));
+                });
+                link.keepInStep();
+                auto list = link.clashes();
+                check (list.size() == 1 && list[0].name == "Clash Groove" && std::abs (mg::find (cid)->swing - 0.05f) < 0.001f,
+                       "saved on both computers at once: it waits for you (your copy untouched)");
+                link.keep ("gg.groove", cid, cl::Link::Keep::both);
+                int named = 0;
+                for (auto& e : mg::list()) if (e.groove->name.startsWith ("Clash Groove")) ++named;
+                check (link.clashes().empty() && named == 2 && std::abs (mg::find (cid)->swing - 0.15f) < 0.001f,
+                       "KEEP BOTH: the other computer's copy and yours, side by side");
+            }
+
+            // ON PURPOSE marks for My Grooves go across too
+            {
+                struct Hear : cl::Link::Listener { juce::String got; void onPurposeArrived (const juce::String& j) override { got = j; } } hear;
+                link.addListener (&hear);
+                cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, item ("gg.groove", cl::onPurposeId, "ON PURPOSE marks", 5, "{\"my.b\": [\"tip2\"]}")); });
+                link.keepInStep();
+                check (hear.got.contains ("my.b"), "the laptop's ON PURPOSE marks come down");
+                hear.got.clear();
+                link.onPurposeChanged ("{\"my.a\": [\"tip1\"]}");
+                check (link.sync.item ("gg.groove", cl::onPurposeId)->data.contains ("my.a"), "the coach's ON PURPOSE marks go up");
+                link.keepInStep();
+                check (hear.got.isEmpty(), "(and don't come back as news)");
+                link.removeListener (&hear);
+            }
+
+            // deleted there: gone here (a copy in Backups)
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, item ("gg.groove", lapId, "Road Groove", 9, {}, true)); });
+            link.keepInStep();
+            check (mg::find (lapId) == nullptr && mg::backups().front().name == "Road Groove", "deleted on the laptop: deleted here, with a copy in Backups");
+
+            // tidy up (the screenshots' MY GROOVES)
+            for (auto& e : mg::list()) mg::remove (e.groove->id);
+            for (auto& [f, k] : gg::kitstore::listSaved()) gg::kitstore::remove (f);
+        }
+
+        // ---- the laptop: Groove Grabber builds from the home computer's list
+        settings.role = ga::Role::away;
+        settings.deviceName = "Laptop";
+        ga::saveSettings (settings);
+        {
+            plugIn (laptopDrive);
+            // the list that came down last time (kept on this computer)
+            gg::SoundList few;
+            for (auto& s : back->sounds) if (s.pack == back->sounds.front().pack || s.cat != gg::Cat::kick) few.push_back (s);
+            cl::HomeLibrary h = *back;
+            h.sounds = few;
+            const auto blob = cl::packLibrary (h);
+            juce::SharedResourcePointer<cl::Link> link;
+            link->sync.folder().getChildFile ("home-library.gz").replaceWithData (blob.getData(), blob.getSize());
+            GrooveGrabberProcessor proc;
+            check (ga::isInstalled (ga::apps::grooveGrabber), "Groove Grabber says it's on this computer (so the other apps offer it)");
+            proc.startCloud();
+            check (proc.pickingFromHome() && proc.soundsForKits()->size() == few.size(), "away: kits are picked from the home computer's list");
+            proc.generate (false);
+            bool fromList = proc.kits.size() == 4, marked = true;
+            std::set<juce::String> listed;
+            for (auto& s : *proc.soundsForKits()) listed.insert (s.path);
+            for (auto& k : proc.kits)
+            {
+                marked = marked && k.pickedAway;
+                for (auto& sl : k.slots) if (! sl.isEmpty() && ! gg::isBankSlot ((gg::Slot) (&sl - k.slots.data()))) fromList = fromList && listed.count (sl.path) > 0;
+            }
+            check (fromList, "every sound in the four kits is from the home list (found on the SanDisk as D:)");
+            check (marked, "the kits say they were picked away from home");
+            link->turnOff();
+            check (! cl::Link::isOn() && ! proc.pickingFromHome(), "TURN OFF HERE: back to this computer's own library");
+        }
+        ga::setVolumesForTests (nullptr);
+        ga::setHomeForTests ({});
+        gg::drives::forget();
+    }
+
     void testSongImport (const juce::File& dir);
 
     // A smaller kit plays a bigger kit's pattern: a sound it hasn't got falls back (Kick 2 -> Kick, FX 4 -> FX 2...),
@@ -2382,6 +2780,7 @@ int main (int argc, char** argv)
     auto sounds = scanLibrary (expected);
     testGenerator (sounds);
     testPlayer (sounds);
+    testCloud (sounds);
     testHarvest();
     testSongAnalysis();
 

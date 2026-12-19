@@ -12,10 +12,13 @@ unticked item. Release: Groove Grabber 1.0.40 (version, Manual "Working away fro
 - [x] 2. "Only what you have": `ga::markInstalled` when the app or plug-in starts
 - [x] 3. The drive rule: library folders, the library's sounds and saved kits' sounds kept by their drive; a drive
         that isn't plugged in keeps its sounds and marks ("not connected", never removed by a scan)
-- [ ] 4. `Source/core/CloudLink.*` (no UI): the home list up (`gg.library`: the measured sounds and the FX types, a
+- [x] 4. `Source/core/CloudLink.*` (no UI): the home list up (`gg.library`: the measured sounds and the FX types, a
         gzipped file), away the generator picks from it; saved kits up and down (`gg.kit`, written into
         Documents/Groove Grabber/Kits, "picked away" flag); My Grooves (`gg.groove`, a backup before any change);
-        clashes; the `device` item
+        clashes; the `device` item. Done: `gg::cloud::Link` (a SharedResourcePointer on the processor, started when the
+        window opens), `homeLibraryOf` / `packLibrary` / `placeHere`, `plan` (the kits / grooves step), the coach's ON
+        PURPOSE marks as the `gg.groove` "on-purpose" (newest wins); the processor's `soundsForKits` / `findSound` /
+        `pickingFromHome`; kit backups in the app data's "Kit Backups"; `testCloud` covers the link offline (most of 7)
 - [ ] 5. Hearing a kit away: the real file when its drive is there, else a packed pad (TAKE ON TRIP, `gg.packed`),
         else a stand-in made to the sound's measurements ("sketch kit")
 - [ ] 6. The CLOUD panel (header button): turn on (home / laptop), the code, I HAVE A CODE, status, SYNC NOW, clashes,
@@ -29,4 +32,7 @@ unticked item. Release: Groove Grabber 1.0.40 (version, Manual "Working away fro
   then copy it here; `ThirdParty/grabber_cloud/README.md` says which commit this copy is).
 - Song Savant reads saved kits from Documents/Groove Grabber/Kits, so a kit that comes down from the cloud is written
   there too.
+- SAUCE edits stay with the song (the DAW project), so they don't travel; My Grooves do.
+- A kit or groove file is kept and sent exactly as its text (hashed), never re-written on the way, or the two computers
+  would keep sending it back and forth (a kit's paths differ on each computer: "where" finds them).
 - The sync code is a password: never log it or put it in a file name.

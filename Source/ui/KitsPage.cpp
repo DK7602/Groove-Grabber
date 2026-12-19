@@ -31,13 +31,14 @@ namespace ggui
                     {
                         auto f2 = file;
                         auto* pr = &proc;
-                        juce::MessageManager::callAsync ([f2, pr] { gg::kitstore::remove (f2); pr->sendChangeMessage(); });
+                        const auto id = kit.id;
+                        juce::MessageManager::callAsync ([f2, pr, id] { gg::kitstore::remove (f2); pr->kitDeleted (id); pr->sendChangeMessage(); });
                     };
                 }
                 else
                 {
                     second.setButtonText ("SAVE");
-                    second.onClick = [this] { auto k2 = kit; k2.favorite = true; gg::kitstore::save (k2); proc.sendChangeMessage(); };
+                    second.onClick = [this] { auto k2 = kit; k2.favorite = true; gg::kitstore::save (k2); proc.kitSavedOrChanged(); proc.sendChangeMessage(); };
                 }
                 for (auto* b : { &load, &exp, &second }) addAndMakeVisible (*b);
             }

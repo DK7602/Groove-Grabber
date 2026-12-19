@@ -32,6 +32,7 @@ GrooveGrabberEditor::GrooveGrabberEditor (GrooveGrabberProcessor& p)
 
     proc.addChangeListener (this);
     proc.library->beginWatching();      // only now: never while a DAW is just scanning plug-ins
+    proc.startCloud();                  // (the same: and only when the cloud is turned on)
     setWantsKeyboardFocus (true);
 
     // first time, with nothing to build from: start on the library
