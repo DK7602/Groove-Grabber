@@ -61,6 +61,7 @@ Everything sits on five pages under one header bar. Hover over almost anything t
 | KEY | The song's key. The kick, 808 and toms are tuned to it. Minor keys are listed first. |
 | BPM | The song's tempo. Drag up or down, scroll, or double-click to type. |
 | IMPORT SONG | Brings in your song: its key and tempo from a bounce or a MIDI file from your DAW (and the MIDI file's drums), everything from a Song Savant song, a Key Compass song, or (in a DAW) your project's tempo. Drop a file on it too. See IMPORT SONG: bring in your song. |
+| Cloud | Working away from home: your kits and grooves on your laptop too (lit when it's on, amber when it needs you to choose). See Working away from home. |
 | ? | This manual (also the F1 key) |
 | Gear | Settings: audio / MIDI (standalone app), export format and folder, the manual, About |
 | Sun / moon | Light / dark look (same as clicking the logo) |
@@ -271,6 +272,7 @@ Each kit shows its genre, style, decade, key, BPM, how many pads it fills and wh
 - **LOAD** opens it on the BUILD page, in place of the kit you have selected there.
 - **EXPORT** exports it without loading it.
 - **DELETE** (saved kits) or **SAVE** (recent kits).
+- **TAKE ON TRIP** (saved kits, on your home computer with the cloud on): see Working away from home.
 
 **OPEN KIT FILE...** opens a .ggkit file. Every export folder has one, so you can reopen any exported kit. A kit file points at your original sounds, so keep your drum folders where they are.
 
@@ -467,6 +469,37 @@ The rest of the menu:
 
 A DAW's project file (Cubase .cpr and the like) can't be read: export a mixdown or a MIDI file from your DAW and import that. With a key set and "Tune kick, 808, toms, FX to key" on, the kits are tuned to your song.
 
+## Working away from home
+
+Make beats on your laptop with the kits you'd build at home. The cloud keeps your saved kits and My Grooves on both computers, and on the laptop BUILD picks kits from the sounds you have at home, so a kit you make on the trip is made of your real samples when you're back. It's your own cloud (the Grabber Audio Cloud, on your Cloudflare account): nobody else's server sees your kits. Nothing about it happens until you turn it on.
+
+**Setting it up (once)**
+
+1. On your **home computer** (the one with your samples), click the **cloud** in the header, then **THIS IS MY HOME COMPUTER: TURN IT ON**. It sends what the LIBRARY measured about each of your sounds (never the sounds themselves) and gives you a code.
+2. Click **SHOW MY CODE** and write the code down. Keep it to yourself: it works like a password.
+3. On your **laptop**, click the cloud, then **THIS IS MY LAPTOP: I HAVE A CODE**, type the code and click **JOIN**.
+
+That's it. Your other Grabber Audio apps (Song Savant...) use the same code on that computer, so you only type it once.
+
+**Every day**
+
+- **Save a kit** (the heart or SAVE KIT) on either computer and it's in MY KITS on the other one too, the next time it's online. Deletes go across as well. My Grooves and the coach's ON PURPOSE marks travel the same way. Edits on SAUCE that you haven't saved stay with the song, as always.
+- **On the laptop, GENERATE KITS picks from your home computer's sounds**, the same way it would at home. A kit made this way says "picked away from home" in MY KITS and in its Kit Info.
+- **What you hear on the laptop:** a sound that's on the laptop too (or on your sample drive, plugged in) plays as itself. A sound that's only at home plays a **stand-in**, a sound made to match what was measured (a kick on its note, a snare as bright and as long), so you can still write the beat. A kit with stand-ins is marked **SKETCH** in MY KITS. Back home, the same kit plays your real samples.
+- **TAKE ON TRIP** (MY KITS, on your home computer): puts a saved kit's real sounds in the cloud (each up to 8 seconds), so the laptop plays them exactly, without the drive. The kit shows **ON THE TRIP** and **PACKED**; click again to take them off. Change the kit's sounds and they're packed again.
+- **No internet?** Everything keeps working. Changes wait on the computer and go up when it's back online. **SYNC NOW** (in the cloud panel) checks straight away.
+- **A kit or groove changed on both computers** before they caught up: the cloud in the header turns amber and the cloud panel asks which one you want. **KEEP THIS COMPUTER'S**, **KEEP THE OTHER ONE**, or **KEEP BOTH** (yours becomes "Name (this computer's name)"). Nothing is lost: the one you don't keep is backed up (kits in Kit Backups, grooves in My Grooves' BACKUPS...).
+- Before the cloud brings a newer copy of a kit or a groove, the old one is backed up the same way.
+
+**Other buttons in the cloud panel**
+
+- **MAKE THIS MY LAPTOP / MAKE THIS MY HOME COMPUTER** swaps what this computer is (for when you move your samples to another computer).
+- **TURN OFF HERE** (click twice) stops the cloud on this computer. Your kits and grooves stay where they are.
+
+**Your samples on a portable drive**
+
+If your samples are on a portable drive (an SD card or a USB drive), Groove Grabber remembers your folders and your kits' sounds by the drive, not by its letter. Plug it into the laptop as E: when it was D: at home, and your folders and kits still find their sounds. A folder on a drive that isn't plugged in says so in the LIBRARY: its sounds are kept for when it is, never forgotten by a scan.
+
 ## Working with Song Savant and Sample Snagger
 
 **Song Savant**
@@ -634,7 +667,7 @@ Songs work the same way, for example "Still D.R.E.", "Regulate", "N.Y. State of 
 | Right-click a step (SAUCE) | Hard, medium, soft |
 | Ctrl-click a step (SAUCE; Alt-click on a Mac) | A roll: 2 quick hits, then 3 (triplet), then 1 |
 | Enter (in the description box) | Generate kits |
-| Esc | Close the manual or the export panel |
+| Esc | Close the manual, the export panel or the cloud panel |
 | Double-click a slider or knob | Reset it |
 | Click the logo | Switch dark / light |
 | Right-click a sound (LIBRARY) | Fix its type, favourite it, ban it, put it on a pad |

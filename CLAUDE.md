@@ -53,6 +53,11 @@ code is a copy of Grabber-Audio-Cloud's `client/grabber_cloud` in `ThirdParty/gr
   the same kind as the real one, and kicks / 808s on its note; `GGTests --engine --standins` runs just that). The entry
   says how it's heard (`Heard`) and goes when the real file is back; the pad render key adds "|away". `Link::heardAs`
   and `standIns (kit)` are quick (nothing is made) for MY KITS' "sketch kit" and Kit Info.
+- The CLOUD panel (1.0.40, `Source/ui/CloudPanel.*`, the header's cloud button: lit when on, amber while a clash waits):
+  Song Savant's words and buttons (turn on as home / I HAVE A CODE, status, SHOW MY CODE (hidden each time it opens),
+  the clash box, SYNC NOW, MAKE THIS MY LAPTOP / HOME COMPUTER, TURN OFF HERE twice). MY KITS: TAKE ON TRIP / ON THE TRIP
+  (home), the SKETCH / PACKED tags and "picked away from home". The screenshots write the made-up cloud's copy straight
+  into Cloud/gg/sync.json (cloud-off / -join / -home / -laptop, kits-cloud). The manual's "Working away from home".
 
 ## Where things are
 

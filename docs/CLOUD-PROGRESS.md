@@ -33,7 +33,7 @@ unticked item. Release: Groove Grabber 1.0.40 (version, Manual "Working away fro
 - [x] 7. Tests (`testCloud`): home list -> away kits, a kit saved away opens at home, the drive rule, nothing offered for
         apps that aren't installed, offline then catching up, clashes keep both, grooves backed up. Done in `testCloud`
         (all offline: a list or change made with no internet waits in the outbox) and the screenshots' panel checks
-- [ ] 8. Release 1.0.40: Manual "Working away from home", screenshots looked at, host test, CI green
+- [x] 8. Release 1.0.40: Manual "Working away from home", screenshots looked at, host test, CI green
 
 ## Notes for whoever carries on
 - The module's source of truth is Grabber-Audio-Cloud `client/grabber_cloud` (change it there first, with its tests,
