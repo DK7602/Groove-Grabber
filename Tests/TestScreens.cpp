@@ -742,6 +742,91 @@ int runScreenshots (const juce::File& outDir)
     }
     proc.getSettings().setLightTheme (false);
 
+    // the CLOUD panel (working away from home): off, typing the code, on at home with a clash, on the laptop; and
+    // MY KITS' TAKE ON TRIP. Offline: the made-up cloud's copy is written straight into Cloud/gg/sync.json.
+    {
+        const auto before = ga::loadSettings();
+        std::unique_ptr<GrooveGrabberEditor> ed (dynamic_cast<GrooveGrabberEditor*> (proc.createEditor()));
+        ed->setSize (1440, 900);
+        auto& panel = ed->getCloudPanel();
+        panel.show();
+        pump (200);
+        save (*ed, outDir.getChildFile ("cloud-off.png"));
+        if (panel.statusLine() != "Off") { std::cout << "  FAIL: the cloud starts off" << std::endl; ++failures; }
+        panel.typeCodeForTests();
+        pump (100);
+        save (*ed, outDir.getChildFile ("cloud-join.png"));
+
+        auto on = before;
+        on.code = ga::newSyncCode();
+        on.serverUrl = "http://127.0.0.1:9";
+        on.role = ga::Role::home;
+        on.deviceName = "Home PC";
+        ga::saveSettings (on);
+        const auto saved = gg::kitstore::listSaved();
+        auto item = [] (const juce::String& kind, const juce::String& id, const juce::String& name, const juce::String& device,
+                        const juce::String& data)
+        {
+            ga::Item i;
+            i.kind = kind; i.id = id; i.name = name; i.device = device; i.data = data; i.rev = 3;
+            i.modified = juce::Time::currentTimeMillis() - 20 * 60000;
+            return i.toVar();
+        };
+        {
+            juce::Array<juce::var> items, clashes;
+            items.add (item ("gg.library", "home", "Home PC", ga::loadSettings().deviceId,
+                             "{\"blob\": \"x\", \"count\": 4812, \"computer\": \"Home PC\"}"));
+            items.add (item ("device", "the-laptop", "Laptop", "the-laptop", "{\"name\": \"Laptop\", \"role\": \"away\"}"));
+            if (! saved.empty())
+            {
+                const auto& k = saved.front().second;
+                items.add (item ("gg.packed", k.id, k.name, ga::loadSettings().deviceId, "{}"));
+                const auto text = saved.front().first.loadFileAsString();
+                juce::DynamicObject::Ptr c = new juce::DynamicObject();
+                c->setProperty ("mine", item ("gg.kit", k.id, k.name, ga::loadSettings().deviceId, text));
+                c->setProperty ("theirs", item ("gg.kit", k.id, k.name, "the-laptop", text));
+                c->setProperty ("files", juce::Array<juce::var>());
+                clashes.add (juce::var (c.get()));
+            }
+            juce::DynamicObject::Ptr o = new juce::DynamicObject();
+            const auto code = ga::loadSettings().code;
+            o->setProperty ("account", ga::Connection::hashOf (juce::MemoryBlock (code.toRawUTF8(), code.getNumBytesAsUTF8())).substring (0, 16));
+            o->setProperty ("seq", 0);
+            o->setProperty ("items", items);
+            o->setProperty ("clashes", clashes);
+            o->setProperty ("outbox", juce::Array<juce::var>());
+            const auto file = ga::sharedFolder().getChildFile ("Cloud/gg/sync.json");
+            file.getParentDirectory().createDirectory();
+            file.replaceWithText (juce::JSON::toString (juce::var (o.get()), true));
+        }
+        ed->refreshAll();
+        panel.show();
+        panel.showCodeForTests (true);
+        pump (200);
+        save (*ed, outDir.getChildFile ("cloud-home.png"));
+        const auto lines = panel.infoLines().joinIntoString ("\n");
+        const bool homeOk = lines.contains ("4,812 sounds") && lines.contains ("Laptop (laptop)") && proc.cloud->clashes().size() == (saved.empty() ? 0u : 1u);
+        std::cout << (homeOk ? "  ok: " : "  FAIL: ") << "the CLOUD panel at home: the list, the laptop, a kit changed on both" << std::endl;
+        if (! homeOk) { std::cout << lines << std::endl; ++failures; }
+        panel.setVisible (false);
+        ed->showTab (2);
+        pump (200);
+        save (*ed, outDir.getChildFile ("kits-cloud.png"));
+
+        on.role = ga::Role::away;
+        on.deviceName = "Studio Laptop";
+        ga::saveSettings (on);
+        ed->refreshAll();
+        panel.show();
+        pump (200);
+        save (*ed, outDir.getChildFile ("cloud-laptop.png"));
+        panel.setVisible (false);
+        ed.reset();
+
+        ga::saveSettings (before);
+        ga::sharedFolder().getChildFile ("Cloud/gg/sync.json").deleteFile();
+    }
+
     // saved state: round trip, and a damaged / oversized one doesn't crash
     {
         proc.editGroove ("trap1", gg::withStep (*proc.getGroove ("trap1"), gg::Slot::kick, 3, 2, gg::mediumHit));

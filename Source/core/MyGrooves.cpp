@@ -298,6 +298,46 @@ namespace gg::mygrooves
         return id;
     }
 
+    juce::String fileText (const juce::String& id)
+    {
+        auto& s = store();
+        const juce::ScopedLock sl (s.lock);
+        if (auto* e = findEntry (s, id)) return e->file.loadFileAsString();
+        return {};
+    }
+
+    std::shared_ptr<const Groove> putFromCloud (const juce::String& text, bool& written)
+    {
+        written = false;
+        Entry in;
+        if (text.getNumBytesAsUTF8() > 512 * 1024 || ! fromVar (juce::JSON::parse (text), {}, in)) return nullptr;
+        auto& s = store();
+        const juce::ScopedLock sl (s.lock);
+        loadIfNeeded (s);
+        const auto name = paths::safeFileName (in.groove->name);
+        if (auto* e = findEntry (s, in.groove->id))
+        {
+            auto old = e->groove;
+            backUp (s, *e, "before the cloud brought a newer copy");
+            const auto oldFile = e->file;
+            // the same name: the file is written over; renamed on the other computer: the file follows the name
+            in.file = oldFile.getFileNameWithoutExtension() == name ? oldFile
+                                                                    : folder().getNonexistentChildFile (name, ".gggroove", false);
+            if (! in.file.replaceWithText (text)) return nullptr;
+            if (oldFile != in.file) oldFile.deleteFile();
+            *e = std::move (in);
+            sortByName (s.entries);
+            written = true;
+            return old;
+        }
+        in.file = folder().getNonexistentChildFile (name, ".gggroove", false);
+        if (! in.file.replaceWithText (text)) return nullptr;
+        s.entries.push_back (std::move (in));
+        sortByName (s.entries);
+        written = true;
+        return nullptr;
+    }
+
     void reloadForTests()
     {
         auto& s = store();

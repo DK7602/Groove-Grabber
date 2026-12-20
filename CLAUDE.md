@@ -27,6 +27,38 @@ xvfb-run -a ./build/GGTests_artefacts/Release/GGTests --host "build/GrooveGrabbe
 4. `gh run watch <id> -R DK7602/Groove-Grabber --exit-status`. Artifact and log downloads are blocked by the proxy. Read the Windows host-test result from the job's annotations: `gh api repos/DK7602/Groove-Grabber/check-runs/<job id>/annotations`.
 5. Give the user the run URL (artifact "Groove-Grabber-Windows").
 
+## The Grabber Audio Cloud (working away from home)
+
+Groove Grabber's part of the cloud (step 3 of `docs/CLOUD-PLAN.md` in Song Savant) is tracked in
+`docs/CLOUD-PROGRESS.md`: carry on from the first unticked item, committing and pushing after each piece. The shared
+code is a copy of Grabber-Audio-Cloud's `client/grabber_cloud` in `ThirdParty/grabber_cloud` (change it there first).
+- The drive rule (`Source/core/Drives.*`): a sound or folder on another drive is also kept by that drive ("vol|<id>|SanDisk
+  Extreme|Samples/..."), so another letter finds it. `drives::now()` reads the drives at most every 3 s (a library is
+  thousands of sounds); `portable` / `place` / `fileFor`. Library folders keep "where" in the settings (`SourceFolder::
+  connected`, `drive`); the library cache (version 5) keeps paths by drive and sets aside (`parked`, never removes) the
+  sounds of a drive that isn't plugged in; a kit's `SlotState` keeps "where" beside "path" (`fromVar` finds it, or keeps
+  the portable form while the drive is away); `AudioCache::get` reads a portable path wherever its drive is today.
+- The link (`Source/core/CloudLink.*`, `gg::cloud::Link`, a SharedResourcePointer the processor listens to, started with
+  the window by `startCloud`): home publishes `gg.library` (`homeLibraryOf` -> `packLibrary`, no time inside so an
+  unchanged list isn't sent) after scans and FX sorting; away, `awayLibrary()` is that list placed on this computer
+  (`placeHere`, again when a drive comes or goes) and the processor's `soundsForKits()` / `findSound()` use it, so BUILD
+  picks the same samples; kits it picks say `pickedAway`. Saved kits (`gg.kit`) and My Grooves (`gg.groove`) go both
+  ways through `plan` (a pure step, like Song Savant's `planSongs`), their file text kept exactly
+  (`kitstore::saveFromCloud`, `mygrooves::putFromCloud`), a backup first (Kit Backups in app data, My Grooves/Backups).
+  Every kit save / delete and My Groove change calls the link (`kitSavedOrChanged`, `kitDeleted`, `groovesChanged`...).
+  `testCloud` runs it offline (server 127.0.0.1:9; `cloudtest::editCopy` writes what "came down" into Cloud/gg/sync.json).
+- Hearing kits away: `AudioCache::get` asks `render::setSubstitute`'s function (the link's `substituteFor`) when a file
+  can't be read: a packed copy (TAKE ON TRIP: `takeOnTrip`, `gg.packed`, FLAC files in Cloud/gg/packed) or a stand-in
+  (`Source/core/StandIn.*`: a voice per kind made to the measurements; `testStandIns` checks the analyser hears each as
+  the same kind as the real one, and kicks / 808s on its note; `GGTests --engine --standins` runs just that). The entry
+  says how it's heard (`Heard`) and goes when the real file is back; the pad render key adds "|away". `Link::heardAs`
+  and `standIns (kit)` are quick (nothing is made) for MY KITS' "sketch kit" and Kit Info.
+- The CLOUD panel (1.0.40, `Source/ui/CloudPanel.*`, the header's cloud button: lit when on, amber while a clash waits):
+  Song Savant's words and buttons (turn on as home / I HAVE A CODE, status, SHOW MY CODE (hidden each time it opens),
+  the clash box, SYNC NOW, MAKE THIS MY LAPTOP / HOME COMPUTER, TURN OFF HERE twice). MY KITS: TAKE ON TRIP / ON THE TRIP
+  (home), the SKETCH / PACKED tags and "picked away from home". The screenshots write the made-up cloud's copy straight
+  into Cloud/gg/sync.json (cloud-off / -join / -home / -laptop, kits-cloud). The manual's "Working away from home".
+
 ## Where things are
 
 - `Source/core/Analyzer.*`: what each sound is.

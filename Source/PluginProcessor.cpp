@@ -2,10 +2,33 @@
 #include "core/KitNames.h"
 #include "core/MyGrooves.h"
 #include "PluginEditor.h"
+#include <grabber_cloud/grabber_cloud.h>
+
+namespace
+{
+    // "Groove Grabber is on this computer" (the Grabber Audio Cloud's "only what you have": Song Savant offers its
+    // Groove Grabber options, Koolaid Man its Sync, only where the app is installed)
+    void markGrooveGrabberInstalled (juce::AudioProcessor::WrapperType type)
+    {
+        auto format = ga::Format::standalone;
+        auto file = juce::File::getSpecialLocation (juce::File::currentApplicationFile);
+        if (type != juce::AudioProcessor::wrapperType_Standalone && type != juce::AudioProcessor::wrapperType_Undefined)
+        {
+            format = type == juce::AudioProcessor::wrapperType_AudioUnit ? ga::Format::au
+                   : type == juce::AudioProcessor::wrapperType_LV2 ? ga::Format::lv2 : ga::Format::vst3;
+            // the plug-in's own file, or the bundle (Groove Grabber.vst3) it's inside
+            file = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+            for (auto f = file; f.getParentDirectory() != f; f = f.getParentDirectory())
+                if (f.hasFileExtension ("vst3;component;lv2")) { file = f; break; }
+        }
+        ga::markInstalled (ga::apps::grooveGrabber, GG_VERSION, format, file);
+    }
+}
 
 GrooveGrabberProcessor::GrooveGrabberProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
+    markGrooveGrabberInstalled (wrapperType);
     options.character = options.center();
     seed = (juce::uint32) juce::Time::currentTimeMillis();
     player.setGroove (&gg::grooveFor (grooveId));
@@ -13,6 +36,7 @@ GrooveGrabberProcessor::GrooveGrabberProcessor()
     library->addChangeListener (this);
     fxCatalog->addChangeListener (this);     // (FX sorted: they can be tuned to the key)
     addChangeListener (this);       // keeps the state snapshot up to date
+    cloud->addListener (this);
 
     // the last line written when the DAW unloads the plug-in (at quit): if it hangs there, the log says so
     struct UnloadNote { ~UnloadNote() { gg::log::write ("unloading the plug-in (the DAW is quitting or letting go of it)"); } };
@@ -27,6 +51,7 @@ GrooveGrabberProcessor::~GrooveGrabberProcessor()
     library->removeChangeListener (this);
     fxCatalog->removeChangeListener (this);
     removeChangeListener (this);
+    cloud->removeListener (this);
     // wait for background work (rendering, exporting, harvesting) to finish: a thread stopped by force can leave
     // Windows' memory locks held, and the DAW freezes later (at quit)
     const auto t0 = juce::Time::getMillisecondCounter();
@@ -99,17 +124,110 @@ void GrooveGrabberProcessor::changeListenerCallback (juce::ChangeBroadcaster* so
     if (source == &library.get())
     {
         fxCatalog->update (library->getSounds());     // (new FX get sorted in the background)
+        publishLibraryToCloud();
         sendChangeMessage();     // the library changed: pages refresh
         return;
     }
     if (source == &fxCatalog.get())
     {
         retuneFx();              // an effect's pitch is known now
+        if (! fxCatalog->isBusy()) publishLibraryToCloud();
         return;
     }
     const auto s = makeState();
     const juce::ScopedLock sl (snapshotLock);
     stateSnapshot = s;
+}
+
+//==============================================================================
+// the cloud
+
+gg::SoundListPtr GrooveGrabberProcessor::soundsForKits() const
+{
+    if (gg::cloud::Link::isAway())
+        if (auto away = cloud->awayLibrary(); away != nullptr && away->sounds != nullptr && ! away->sounds->empty())
+            return away->sounds;
+    return library->getSounds();
+}
+
+bool GrooveGrabberProcessor::pickingFromHome() const
+{
+    if (! gg::cloud::Link::isAway()) return false;
+    const auto away = cloud->awayLibrary();
+    return away != nullptr && away->sounds != nullptr && ! away->sounds->empty();
+}
+
+std::optional<gg::SoundInfo> GrooveGrabberProcessor::findSound (const juce::String& path) const
+{
+    if (auto s = library->find (path)) return s;
+    if (path.isEmpty() || ! gg::cloud::Link::isAway()) return {};
+    if (auto away = cloud->awayLibrary(); away != nullptr && away->sounds != nullptr)
+        for (auto& s : *away->sounds)
+            if (s.path == path) return s;
+    return {};
+}
+
+void GrooveGrabberProcessor::startCloud()
+{
+    if (! gg::cloud::Link::isOn()) return;
+    cloud->start();
+    homeLibraryChanged();          // (away: a home list kept from last time is there at once)
+    publishLibraryToCloud();
+}
+
+void GrooveGrabberProcessor::publishLibraryToCloud()
+{
+    if (! gg::cloud::Link::isHome() || library->isScanning() || publishQueued.exchange (true)) return;
+    runInBackground ([this, a = alive]
+    {
+        if (! a->load()) return;
+        publishQueued = false;
+        const auto sounds = library->getSounds();
+        if (sounds != nullptr) cloud->publishLibrary (*sounds, library->notConnected(), &fxCatalog.get());
+    });
+}
+
+void GrooveGrabberProcessor::homeLibraryChanged()
+{
+    // the home computer's FX sorting, for its effects on this computer (none when this one isn't away)
+    const auto away = gg::cloud::Link::isAway() ? cloud->awayLibrary() : nullptr;
+    if (away != remoteFxFrom)
+    {
+        remoteFxFrom = away;
+        fxCatalog->setRemote (away != nullptr ? away->fx : std::map<juce::String, juce::var>());
+        if (! kits.empty()) renderKits();        // (sounds not on this computer: stand-ins now)
+    }
+    sendChangeMessage();
+}
+
+void GrooveGrabberProcessor::soundsArrived()
+{
+    renderKits();                  // (a packed kit's real sounds in place of stand-ins)
+    renderSauceKit();
+    sendChangeMessage();
+}
+
+void GrooveGrabberProcessor::kitsArrived()
+{
+    sendChangeMessage();           // (MY KITS lists them)
+}
+
+void GrooveGrabberProcessor::groovesArrived (std::vector<std::shared_ptr<const gg::Groove>> replaced)
+{
+    for (auto& old : replaced)
+    {
+        const auto id = old->id;
+        retireGroove (std::move (old));
+        if (grooveId == id && gg::mygrooves::find (id) == nullptr) setGrooveId (firstGroove());
+        repointPlayer (id);
+    }
+    notify();
+}
+
+void GrooveGrabberProcessor::onPurposeArrived (const juce::String& json)
+{
+    if (juce::JSON::parse (json).isObject()) getSettings().set ("coachOnPurpose", json);
+    sendChangeMessage();
 }
 
 void GrooveGrabberProcessor::runInBackground (std::function<void()> job)
@@ -461,6 +579,7 @@ void GrooveGrabberProcessor::repointPlayer (const juce::String& id)
 juce::String GrooveGrabberProcessor::saveMyGroove (const juce::String& fromId, const juce::String& name, gg::Genre genre, const juce::String& styleId)
 {
     const auto id = gg::mygrooves::save (*getGroove (fromId), name, genre, styleId, kitOnSauce());   // with the kit you hear it with
+    if (id.isNotEmpty()) cloud->groovesChanged();
     notify (id.isNotEmpty() ? "Saved \"" + name.trim() + "\" to MY GROOVES" : "Couldn't save the groove in " + gg::mygrooves::folder().getFullPathName());
     return id;
 }
@@ -499,6 +618,7 @@ juce::String GrooveGrabberProcessor::importMyGroove (const juce::MemoryBlock& da
         notify ("Couldn't save the groove in " + gg::mygrooves::folder().getFullPathName());
         return {};
     }
+    cloud->groovesChanged();
     juce::String note = "Dropped \"" + name + "\" into MY GROOVES (" + juce::String (g.bars) + (g.bars == 1 ? " bar" : " bars");
     if (g.swing > 0.0f) note << ", swing " << gg::swingPercent (g) << "%";
     note << ")";
@@ -519,6 +639,7 @@ bool GrooveGrabberProcessor::saveGrooveChanges (const juce::String& id)
     if (old == nullptr) return false;
     retireGroove (std::move (old));
     swapGroove (id, nullptr);                      // no changes waiting any more: it plays the saved groove
+    cloud->groovesChanged();
     notify ("Saved your changes to \"" + getGroove (id)->name + "\"");
     return true;
 }
@@ -537,6 +658,7 @@ void GrooveGrabberProcessor::renameMyGroove (const juce::String& id, const juce:
                 swapGroove (id, std::move (g));
             }
         repointPlayer (id);
+        cloud->groovesChanged();
         notify();
     }
 }
@@ -544,6 +666,7 @@ void GrooveGrabberProcessor::renameMyGroove (const juce::String& id, const juce:
 juce::String GrooveGrabberProcessor::restoreMyGroove (const juce::File& backup)
 {
     const auto id = gg::mygrooves::restore (backup);
+    if (id.isNotEmpty()) cloud->groovesChanged();
     notify (id.isNotEmpty() ? "Brought back \"" + getGroove (id)->name + "\" from Backups" : "Couldn't read that backup");
     return id;
 }
@@ -579,7 +702,9 @@ void GrooveGrabberProcessor::setCoachOnPurpose (const juce::String& id, const ju
                 o->setProperty (id, a);
             }
         }
-        getSettings().set ("coachOnPurpose", juce::JSON::toString (all, true));
+        const auto json = juce::JSON::toString (all, true);
+        getSettings().set ("coachOnPurpose", json);
+        cloud->onPurposeChanged (json);
         return;
     }
     if (tipIds.isEmpty()) coachOnPurpose.erase (id);
@@ -592,6 +717,7 @@ void GrooveGrabberProcessor::deleteMyGroove (const juce::String& id)
     setCoachOnPurpose (id, {});      // its ON PURPOSE tips go with it
     auto old = gg::mygrooves::remove (id);
     if (old == nullptr) return;
+    cloud->grooveDeleted (id);
     retireGroove (std::move (old));
     if (const auto it = grooveEdits.find (id); it != grooveEdits.end())   // changes waiting for it go with it
     {
@@ -606,7 +732,7 @@ void GrooveGrabberProcessor::deleteMyGroove (const juce::String& id)
 //==============================================================================
 gg::KitGenerator GrooveGrabberProcessor::makeGenerator() const
 {
-    return gg::KitGenerator (library->getSounds(), options);
+    return gg::KitGenerator (soundsForKits(), options);
 }
 
 void GrooveGrabberProcessor::generate (bool surprise)
@@ -621,7 +747,8 @@ void GrooveGrabberProcessor::generate (bool surprise)
     auto previous = kits;
     for (auto& k : previous) k.description = description;
     kits = gen.generateAll (seed, surprise ? 0.14f : 0.035f, previous.size() == 4 ? &previous : nullptr);
-    for (auto& k : kits) k.description = description;
+    const bool fromHome = pickingFromHome();
+    for (auto& k : kits) { k.description = description; k.pickedAway = fromHome; }
     gg::nameKits (kits, description, seed);     // fresh names every build
     activeKit = juce::jlimit (0, 3, activeKit);
     pushSongFx();                               // (the song's FX on every new kit)
@@ -648,6 +775,7 @@ void GrooveGrabberProcessor::regenerateKit (int index, bool surprise)
     for (int d = 0; d < (int) dirs.size(); ++d) if (dirs[(size_t) d].id == kits[(size_t) index].directionId) dir = d;
     auto fresh = gen.generate (dir, seed, surprise ? 0.14f : 0.06f, &kits[(size_t) index], others);
     fresh.description = description;
+    fresh.pickedAway = pickingFromHome();
     kits[(size_t) index] = fresh;
     pushSongFx();
     retuneFx (false);
@@ -747,7 +875,7 @@ void GrooveGrabberProcessor::setSlotSound (int kitIndex, gg::Slot slot, const ju
     st = {};
     st.path = path;
     st.locked = locked;
-    if (auto info = library->find (path); info.has_value() && options.key >= 0 && kits[(size_t) kitIndex].tuneToKey)
+    if (auto info = findSound (path); info.has_value() && options.key >= 0 && kits[(size_t) kitIndex].tuneToKey)
         st.autoTune = gg::KitGenerator::autoTuneFor (*info, slot, options.key);
     if (options.key < 0 && (slot == gg::Slot::kick || slot == gg::Slot::kick2 || slot == gg::Slot::bass808))
         makeGenerator().tuneToKey (kits[(size_t) kitIndex], -1);     // keep the kick on the 808's note
@@ -767,7 +895,7 @@ juce::StringArray GrooveGrabberProcessor::alternativesFor (int kitIndex, gg::Slo
     if (! juce::isPositiveAndBelow (kitIndex, (int) kits.size())) return {};
     auto opts = options;
     opts.genre = kits[(size_t) kitIndex].genre;
-    gg::KitGenerator gen (library->getSounds(), opts);
+    gg::KitGenerator gen (soundsForKits(), opts);
     return gen.alternatives (kits[(size_t) kitIndex], slot, count);
 }
 
@@ -832,7 +960,7 @@ void GrooveGrabberProcessor::setFit (gg::SlotState& st, int fitBars) const
     st.fitBars = fitBars == 1 || fitBars == 2 || fitBars == 4 || fitBars == 8 ? fitBars : 0;
     gg::SoundInfo s;
     s.path = st.path;
-    if (auto info = library->find (st.path)) s = *info;
+    if (auto info = findSound (st.path)) s = *info;
     const auto fit = gg::fx::fitSettings (fxCatalog->get (s).type);
     st.fitAnchor = fit.anchor;
     st.fitStretch = fit.stretch;
@@ -843,7 +971,7 @@ float GrooveGrabberProcessor::fxTuneFor (const juce::String& path) const
     if (path.isEmpty() || options.key < 0 || ! options.tuneToKey) return 0.0f;
     gg::SoundInfo s;
     s.path = path;
-    if (auto info = library->find (path)) s = *info;
+    if (auto info = findSound (path)) s = *info;
     const auto item = fxCatalog->get (s);
     return gg::fx::keyTune (item.shape, item.type, options.key);
 }

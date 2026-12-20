@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 # Windows: link the C++ runtime into the plug-in itself, so a DAW's plug-in scanner never trips over missing runtime DLLs
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(GrooveGrabber VERSION 1.0.39 LANGUAGES C CXX)
+project(GrooveGrabber VERSION 1.0.40 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,6 +36,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND GG_FORMATS LV2)
 endif()
 
+# The Grabber Audio Cloud's shared piece (a copy: ThirdParty/grabber_cloud/README.md)
+juce_add_module(${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/grabber_cloud)
+
 juce_add_plugin(GrooveGrabber
     COMPANY_NAME                 "Grabber Audio"
     COMPANY_WEBSITE              "https://github.com/DK7602/Groove-Grabber"
@@ -48,6 +51,7 @@ juce_add_plugin(GrooveGrabber
     NEEDS_MIDI_INPUT             TRUE
     NEEDS_MIDI_OUTPUT            FALSE
     IS_MIDI_EFFECT               FALSE
+    NEEDS_CURL                   TRUE
     EDITOR_WANTS_KEYBOARD_FOCUS  TRUE
     COPY_PLUGIN_AFTER_BUILD      FALSE
     VST3_CATEGORIES              Instrument Drum Sampler
@@ -89,6 +93,9 @@ set(GG_CORE_SOURCES
     Source/core/SongAnalysis.cpp
     Source/core/SongImport.cpp
     Source/core/Settings.cpp
+    Source/core/Drives.cpp
+    Source/core/CloudLink.cpp
+    Source/core/StandIn.cpp
     Source/core/Sauce.cpp
     Source/core/Daws.cpp
     Source/core/MyGrooves.cpp
@@ -109,6 +116,7 @@ set(GG_UI_SOURCES
     Source/ui/KitsPage.cpp
     Source/ui/ExportPanel.cpp
     Source/ui/HelpPanel.cpp
+    Source/ui/CloudPanel.cpp
     Source/ui/SaucePage.cpp
     Source/ui/FxPage.cpp)
 
@@ -116,6 +124,7 @@ add_library(GGShared INTERFACE)
 target_include_directories(GGShared INTERFACE Source ThirdParty)    # (ThirdParty: Signalsmith Stretch, MIT)
 target_link_libraries(GGShared INTERFACE
     GrooveGrabberBinaryData
+    grabber_cloud
     juce::juce_audio_utils
     juce::juce_audio_formats
     juce::juce_dsp
@@ -126,7 +135,6 @@ target_link_libraries(GGShared INTERFACE
 
 set(GG_DEFS
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_USE_FLAC=1
     JUCE_USE_OGGVORBIS=1
@@ -156,7 +164,7 @@ target_compile_definitions(GrooveGrabber PUBLIC JUCE_MODAL_LOOPS_PERMITTED=0)
 # Headless test runner: unit tests for the engine + UI screenshots
 # ------------------------------------------------------------------------------------------------
 if(GG_BUILD_TESTS)
-    juce_add_console_app(GGTests PRODUCT_NAME "GGTests")
+    juce_add_console_app(GGTests PRODUCT_NAME "GGTests" NEEDS_CURL TRUE)
     target_sources(GGTests PRIVATE Tests/TestMain.cpp Tests/TestSounds.cpp Tests/TestScreens.cpp Tests/TestHost.cpp Tests/TestTutorial.cpp ${GG_CORE_SOURCES} ${GG_UI_SOURCES})
     target_compile_definitions(GGTests PRIVATE GG_TEST_RUNNER=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_PLUGINHOST_VST3=1
         GG_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests")

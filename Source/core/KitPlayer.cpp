@@ -1,4 +1,5 @@
 #include "KitPlayer.h"
+#include "Drives.h"
 #include <cmath>
 #include <map>
 #include <mutex>
@@ -65,7 +66,8 @@ namespace gg
             const auto key = (p.fitBeats > 0 ? "fit" + juce::String (st.fitBars) + "/" + juce::String (p.fitBpm, 2) + "/" + juce::String (st.fitAnchor)
                                                  + (st.fitStretch ? "s|" : "|") : juce::String()) + st.path + "|" + juce::String (p.tune, 3) + "|" + juce::String (p.startMs, 1) + "|" + juce::String (p.lengthPct, 1)
                            + "|" + juce::String (p.gainDb, 2) + "|" + (p.reverse ? "r" : "f") + "|" + juce::String (lengthScale, 3)
-                           + "|" + juce::String (padGainDb, 2) + "|" + juce::String ((int) sr) + "|" + catId (cat);
+                           + "|" + juce::String (padGainDb, 2) + "|" + juce::String ((int) sr) + "|" + catId (cat)
+                           + (drives::fileFor (st.path).existsAsFile() ? "" : "|away");     // (heard another way until its drive is back)
             if (auto hit = renderCache().get (key)) return hit;
             auto buf = std::make_shared<juce::AudioBuffer<float>> (render::sound (st.path, cat, p, sr));
             if (buf->getNumSamples() == 0) return nullptr;

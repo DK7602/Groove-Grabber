@@ -59,6 +59,7 @@ namespace ggui
             auto& k = proc.kits[(size_t) index];
             k.favorite = true;
             gg::kitstore::save (k);
+            proc.kitSavedOrChanged();
             proc.sendChangeMessage();
         };
         regen.onClick = [this] { proc.regenerateKit (index, false); };
@@ -637,7 +638,7 @@ namespace ggui
             const auto& st = (*kit)[slot];
             const auto file = juce::File (st.path);
             source = file.getFileName();
-            if (auto info = proc.library->find (st.path))
+            if (auto info = proc.findSound (st.path))
             {
                 source = info->pack + "  /  " + file.getFileName();
                 juce::StringArray n;

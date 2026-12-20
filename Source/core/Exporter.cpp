@@ -199,6 +199,12 @@ namespace gg
              << "Kit:      " << kit.name << (kit.blurb.isNotEmpty() ? "  (" + kit.blurb + ")" : juce::String()) << "\n"
              << "Genre:    " << genreName (kit.genre) << "\n";
         if (kit.description.isNotEmpty()) info << "Song:     " << kit.description << "\n";
+        if (o.standIns > 0)
+            info << "Sketch:   a sketch kit, built from your home computer's library. " << o.standIns
+                 << (o.standIns == 1 ? " sound is a stand-in" : " sounds are stand-ins") << " made to the real one's\n"
+                 << "          measurements (the real sound is at home). Export it again at home for the real sounds.\n";
+        else if (kit.pickedAway)
+            info << "Picked:   away from home, from your home computer's library\n";
         info << "Key:      " << (kit.key >= 0 ? keyName (kit.key) + (kit.tuneToKey ? " (kick, 808 and toms tuned to it)" : "") : juce::String ("-")) << "\n"
              << "Tempo:    " << juce::String (bpm, 0) << " BPM\n"
              << "Exported: " << juce::Time::getCurrentTime().toString (true, true, false) << "\n"

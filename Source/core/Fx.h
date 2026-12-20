@@ -125,6 +125,11 @@ namespace gg::fx
         bool isBusy() const noexcept                 { return busy.load(); }
         void waitUntilDone (int timeoutMs);          // (the tests)
 
+        // The cloud: an effect's sorting as it goes up with the home computer's list (void: not sorted yet), and,
+        // away, the home computer's (keyed by where each sound is on this computer; kept in memory only)
+        juce::var toCloud (const juce::String& path) const;
+        void setRemote (std::map<juce::String, juce::var>);
+
     private:
         void run() override;
         void load();
@@ -132,6 +137,7 @@ namespace gg::fx
         struct Stored { Item item; juce::int64 modTime = 0, size = 0; };
         mutable juce::CriticalSection lock;
         std::map<juce::String, Stored> items;
+        std::map<juce::String, Item> remote;
         std::vector<SoundInfo> pending;
         std::atomic<bool> busy { false };
         juce::File file;

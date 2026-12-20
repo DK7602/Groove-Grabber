@@ -31,9 +31,15 @@ namespace gg
 
     struct SourceFolder
     {
-        juce::File folder;
+        juce::File folder;                 // where it is on this computer (or was, when its drive isn't plugged in)
         Source kind = Source::packs;
         bool enabled = true;
+        // the drive rule (core/Drives): where it is in the portable form ("vol|<drive id>|SanDisk Extreme|Samples"),
+        // so a drive that gets another letter is still found; connected false: its drive isn't plugged in (the folder
+        // and its sounds are kept, never removed)
+        juce::String where;
+        bool connected = true;
+        juce::String drive;                // its drive's name, to say "plug in SanDisk Extreme"
     };
 
     class Settings

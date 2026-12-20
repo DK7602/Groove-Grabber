@@ -155,6 +155,17 @@ namespace ggui
                 p.addEllipse (0.455f, 0.68f, 0.09f, 0.09f);
                 break;
             }
+            case Icon::cloud:
+            {
+                // a cloud: three bumps on a flat base
+                juce::Path s;
+                s.addEllipse (0.12f, 0.42f, 0.34f, 0.34f);
+                s.addEllipse (0.3f, 0.24f, 0.42f, 0.42f);
+                s.addEllipse (0.55f, 0.4f, 0.34f, 0.34f);
+                s.addRoundedRectangle (0.29f, 0.5f, 0.43f, 0.26f, 0.02f);
+                p = s;
+                break;
+            }
             case Icon::search:
             {
                 juce::Path s;

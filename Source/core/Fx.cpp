@@ -701,6 +701,8 @@ namespace gg::fx
             const juce::ScopedLock sl (lock);
             const auto it = items.find (s.path);
             if (it != items.end()) return it->second.item;
+            const auto r = remote.find (s.path);
+            if (r != remote.end()) return r->second;
         }
         Item i;
         const auto t = fromName (juce::File (s.path).getFileNameWithoutExtension(), foldersOf (s.path));
@@ -719,6 +721,41 @@ namespace gg::fx
             st.item.analysed = true;
         }
         save();
+        sendChangeMessage();
+    }
+
+    juce::var Catalog::toCloud (const juce::String& path) const
+    {
+        const juce::ScopedLock sl (lock);
+        const auto it = items.find (path);
+        if (it == items.end() || ! it->second.item.analysed) return {};
+        juce::DynamicObject::Ptr e = new juce::DynamicObject();
+        e->setProperty ("t", typeId (it->second.item.type));
+        if (it->second.item.byUser) e->setProperty ("u", true);
+        if (it->second.item.byName) e->setProperty ("n", true);
+        if (it->second.item.shape.valid) e->setProperty ("s", shapeToVar (it->second.item.shape));
+        return juce::var (e.get());
+    }
+
+    void Catalog::setRemote (std::map<juce::String, juce::var> fromHome)
+    {
+        std::map<juce::String, Item> m;
+        for (auto& [path, v] : fromHome)
+        {
+            const auto t = typeFromId (v["t"].toString());
+            if (t == Type::count) continue;
+            Item i;
+            i.type = t;
+            i.byUser = (bool) v.getProperty ("u", false);
+            i.byName = (bool) v.getProperty ("n", false);
+            i.shape = shapeFromVar (v["s"]);
+            i.analysed = true;
+            m[path] = i;
+        }
+        {
+            const juce::ScopedLock sl (lock);
+            remote = std::move (m);
+        }
         sendChangeMessage();
     }
 

@@ -162,6 +162,7 @@ namespace ggui
         o.bpm = proc.options.bpm > 0 ? proc.options.bpm : proc.player.getTempo();
         o.swing = proc.player.getSwing();
         o.daw = gg::chosenDaw (proc.getSettings().get ("daw"));     // (resolved here: the export runs on another thread)
+        o.standIns = proc.cloud->standIns (k);
         proc.runInBackground ([this, k, o, safe = juce::Component::SafePointer<ExportPanel> (this)]
         {
             auto r = gg::exportKit (k, o);

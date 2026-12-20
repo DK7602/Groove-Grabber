@@ -40,6 +40,7 @@ namespace gg
         double bpm = 0;
         bool tuneToKey = true;
         bool favorite = false;
+        bool pickedAway = false;     // picked on a computer away from home (from the home computer's list, in the cloud)
         juce::String description;
         juce::int64 created = 0;
         int size = defaultKitSize;   // KIT SIZE: 17, 23 or 32 sounds (which slots it shows, exports and fills)
@@ -100,6 +101,10 @@ namespace gg
         juce::File save (const Kit&);                         // returns the file
         std::vector<std::pair<juce::File, Kit>> listSaved();  // every genre folder, newest first (older loose kits are filed first)
         bool remove (const juce::File&);                      // and its genre folder, once empty
+        // The cloud: a kit's file as it came (its text kept exactly, so both computers agree it's the same), in its
+        // genre's folder in place of the one with its id (a copy of that goes to the app data's Kit Backups first)
+        juce::File saveFromCloud (const juce::String& text);
+        void backUp (const juce::File&, const juce::String& why);  // a copy in the app data's "Kit Backups" (the newest 200)
         void addToHistory (const std::vector<Kit>&);
         std::vector<Kit> history();
     }

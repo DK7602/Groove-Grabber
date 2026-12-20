@@ -56,6 +56,12 @@ namespace gg
         void setRating (const juce::String& path, int rating);
         void setHidden (const juce::String& path, bool);
 
+        // The drive rule: sounds on a drive that isn't plugged in (a SanDisk left at home) are kept aside, with your
+        // marks, never removed; they're back as soon as the drive is (whatever letter it gets)
+        int countNotConnected() const;
+        juce::StringArray drivesNotConnected() const;   // their drives' names
+        SoundList notConnected() const;                 // those sounds (path: the portable form)
+
         juce::File getCacheFile() const;
         bool reloadIfChangedOnDisk();           // another Groove Grabber rescanned: pick it up
 
@@ -76,6 +82,8 @@ namespace gg
         mutable std::mutex soundsLock;
         std::recursive_mutex writeLock;      // one read-modify-publish-save at a time (edits, harvests, scans)
         SoundListPtr sounds;
+        mutable std::mutex parkedLock;
+        SoundList parked;                    // on a drive that isn't plugged in (path: the portable form)
         std::atomic<int> version { 0 };
         std::atomic<bool> scanning { false }, rescanRequested { false };
         std::atomic<float> progress { 0.0f };

@@ -616,6 +616,7 @@ namespace ggui
             {
                 k->favorite = true;
                 gg::kitstore::save (*k);
+                proc.kitSavedOrChanged();
                 transport.toast.show ("Saved \"" + k->name + "\" to MY KITS", pal().green);
                 proc.sendChangeMessage();
             }
