@@ -111,6 +111,8 @@ namespace ggui
         help.setTooltip ("The manual (F1)");
         help.onClick = [this] { if (onHelp) onHelp (0); };
         addAndMakeVisible (help);
+        cloud.onClick = [this] { if (onCloud) onCloud(); };
+        addAndMakeVisible (cloud);
         gear.setTooltip ("Settings: audio / MIDI (app), export format and folder, the manual, About");
         gear.onClick = [this] { showSettingsMenu(); };
         addAndMakeVisible (gear);
@@ -147,6 +149,15 @@ namespace ggui
         bpm.setValue (proc.options.bpm > 0 ? proc.options.bpm : proc.player.getTempo());
         theme.setIcon (isLight() ? Icon::moon : Icon::sun);
         importSong.setAccent (pal().blue);
+        // the cloud: lit when it's on here; amber while something changed on both computers waits for you
+        const auto cs = ga::loadSettings();
+        const bool clashing = cs.isOn() && ! proc.cloud->clashes().empty();
+        cloud.setFilled (cs.isOn());
+        cloud.setAccent (clashing ? pal().amber : pal().blue);
+        cloud.setTooltip (! cs.isOn() ? juce::String ("Work away from home: your kits, grooves and sounds on your laptop too (off)")
+                          : clashing ? juce::String ("Cloud: something changed on both computers. Click to choose which to keep.")
+                          : cs.role == ga::Role::home ? juce::String ("Cloud: on (this is the home computer)")
+                                                      : juce::String ("Cloud: on (this is the laptop)"));
         repaint();
     }
 
@@ -166,7 +177,7 @@ namespace ggui
         // the tabs, each as wide as its name: shown BUILD, SAUCE, FX, MY KITS, LIBRARY; each keeps its page's
         // number (0 BUILD, 1 LIBRARY, 2 MY KITS, 3 SAUCE, 4 FX)
         // (they get a little smaller when the window is too narrow for them and the controls on the right)
-        const int controlsW = 46 * 3 + 4 * 2 + 10 + (narrow ? 46 : 158) + 10 + 64 + 36 + 6 + (narrow ? 124 : 140) + 34 + 8;
+        const int controlsW = 46 * 4 + 4 * 3 + 10 + (narrow ? 46 : 158) + 10 + 64 + 36 + 6 + (narrow ? 124 : 140) + 34 + 8;
         const int room = r.getWidth() - controlsW;
         float textH = narrow ? 16.0f : 17.0f;
         int pad = narrow ? 26 : 32;
@@ -201,6 +212,8 @@ namespace ggui
         gear.setBounds (row.removeFromRight (46));
         row.removeFromRight (4);
         help.setBounds (row.removeFromRight (46));
+        row.removeFromRight (4);
+        cloud.setBounds (row.removeFromRight (46));
         row.removeFromRight (10);
         importSong.setLabel (narrow ? juce::String() : juce::String ("IMPORT SONG"));
         importSong.setBounds (row.removeFromRight (narrow ? 46 : 158).reduced (0, 3));

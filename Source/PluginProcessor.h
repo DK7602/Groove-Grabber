@@ -190,6 +190,7 @@ private:
     void updatePlayerKit();          // SAUCE's own kit while SAUCE shows it, BUILD's picked kit otherwise
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     // the cloud (gg::cloud::Link::Listener)
+    void cloudChanged() override                { sendChangeMessage(); }   // (the header's cloud button)
     void homeLibraryChanged() override;
     void kitsArrived() override;
     void groovesArrived (std::vector<std::shared_ptr<const gg::Groove>> replaced) override;

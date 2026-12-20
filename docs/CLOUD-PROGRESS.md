@@ -25,10 +25,14 @@ unticked item. Release: Groove Grabber 1.0.40 (version, Manual "Working away fro
         `testStandIns`: 35 of 38 heard as the same kind as the real one by sound alone, kicks and 808s on its note);
         TAKE ON TRIP is `Link::takeOnTrip` (FLAC up to 8 s per sound, `gg.packed`, packed again when the kit's sounds
         change), away `fetchPacked`; `Link::heardAs` / `standIns`; Kit Info says "Sketch" (`ExportOptions::standIns`)
-- [ ] 6. The CLOUD panel (header button): turn on (home / laptop), the code, I HAVE A CODE, status, SYNC NOW, clashes,
-        TURN OFF HERE; MY KITS: TAKE ON TRIP and the "sketch kit" mark
-- [ ] 7. Tests (`testCloud`): home list -> away kits, a kit saved away opens at home, the drive rule, nothing offered for
-        apps that aren't installed, offline then catching up, clashes keep both, grooves backed up
+- [x] 6. The CLOUD panel (header button): turn on (home / laptop), the code, I HAVE A CODE, status, SYNC NOW, clashes,
+        TURN OFF HERE; MY KITS: TAKE ON TRIP and the "sketch kit" mark. Done: `Source/ui/CloudPanel.*` (Song Savant's
+        words and buttons; the code hidden each time it opens), the header's cloud button (lit when on, amber while a
+        clash waits), MY KITS' TAKE ON TRIP / ON THE TRIP (home) and the SKETCH / PACKED tags and "picked away from
+        home" (laptop); screenshots cloud-off / -join / -home / -laptop and kits-cloud
+- [x] 7. Tests (`testCloud`): home list -> away kits, a kit saved away opens at home, the drive rule, nothing offered for
+        apps that aren't installed, offline then catching up, clashes keep both, grooves backed up. Done in `testCloud`
+        (all offline: a list or change made with no internet waits in the outbox) and the screenshots' panel checks
 - [ ] 8. Release 1.0.40: Manual "Working away from home", screenshots looked at, host test, CI green
 
 ## Notes for whoever carries on

@@ -112,6 +112,7 @@ namespace gg::cloud
         bool isPacked (const juce::String& kitId) const    { return sync.item (packedKind, kitId).has_value(); }
         void takeOnTrip (const Kit&, bool take);          // (reads and packs the sounds in the background)
         bool isPacking() const noexcept                    { return packing.load() > 0; }
+        bool isPacking (const juce::String& kitId) const   { const juce::ScopedLock sl (packedLock); return packingIds.count (kitId) > 0; }
         std::optional<render::Substitute> substituteFor (const juce::String& path);
         // How a sound is heard on this computer (quick: nothing is read or made)
         enum class Heard { file, packed, standIn, silent };
@@ -168,7 +169,7 @@ namespace gg::cloud
         juce::String libraryHash, awayDrives;
         juce::CriticalSection publishLock;
         bool started = false;
-        juce::CriticalSection packedLock;
+        mutable juce::CriticalSection packedLock;
         std::map<juce::String, juce::File> packedSounds;    // away: portable path -> its packed file here
         std::set<juce::String> packingIds;                  // (home) kits being packed now
         std::atomic<int> packing { 0 };

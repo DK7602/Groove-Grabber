@@ -5,7 +5,7 @@ namespace ggui
 {
     namespace
     {
-        class KitRow : public juce::Component
+        class KitRow : public juce::Component, public juce::SettableTooltipClient
         {
         public:
             KitRow (GrooveGrabberProcessor& p, const gg::Kit& k, const juce::File& f, KitsPage& page,
@@ -41,11 +41,51 @@ namespace ggui
                     second.onClick = [this] { auto k2 = kit; k2.favorite = true; gg::kitstore::save (k2); proc.kitSavedOrChanged(); proc.sendChangeMessage(); };
                 }
                 for (auto* b : { &load, &exp, &second }) addAndMakeVisible (*b);
+
+                // the cloud: at home, TAKE ON TRIP puts a saved kit's real sounds in the cloud, so the laptop plays
+                // them; on the laptop, a kit whose sounds aren't here is a sketch (stand-ins) until they are
+                const auto cs = ga::loadSettings();
+                if (cs.isOn())
+                {
+                    auto& link = *proc.cloud;
+                    packed = link.isPacked (kit.id);
+                    if (cs.role == ga::Role::home && file.existsAsFile())
+                    {
+                        const bool packingNow = link.isPacking (kit.id);
+                        trip.setButtonText (packingNow ? "PACKING..." : packed ? "ON THE TRIP" : "TAKE ON TRIP");
+                        trip.getProperties().set ("style", packed || packingNow ? "accent" : "ghost");
+                        trip.getProperties().set ("accent", pal().green.toString());
+                        trip.setEnabled (! packingNow);
+                        trip.setTooltip (packed ? "This kit's real sounds are in the cloud: your laptop plays them, not stand-ins. "
+                                                  "Click to take them off the trip."
+                                                : "Put this kit's real sounds in the cloud (each up to 8 seconds), so your laptop "
+                                                  "plays them exactly, even without your sample drive.");
+                        trip.onClick = [this]
+                        {
+                            proc.cloud->takeOnTrip (kit, ! packed);
+                            proc.sendChangeMessage();
+                        };
+                        addAndMakeVisible (trip);
+                    }
+                    else if (cs.role == ga::Role::away)
+                    {
+                        sketch = link.standIns (kit);
+                        if (sketch > 0)
+                            setTooltip (juce::String (sketch) + (sketch == 1 ? " sound isn't" : " sounds aren't")
+                                        + " on this computer, so stand-ins made to sound like them play (a sketch). "
+                                          "At home, TAKE ON TRIP on MY KITS sends the real ones.");
+                    }
+                }
             }
 
             void resized() override
             {
                 auto r = getLocalBounds().reduced (12, 14);
+                if (trip.isVisible())
+                {
+                    trip.setBounds (r.removeFromRight (122));
+                    r.removeFromRight (6);
+                }
                 second.setBounds (r.removeFromRight (84));
                 r.removeFromRight (6);
                 exp.setBounds (r.removeFromRight (84));
@@ -61,14 +101,33 @@ namespace ggui
                 g.fillRoundedRectangle (r, 10.0f);
                 g.setColour (p.line);
                 g.drawRoundedRectangle (r.reduced (0.5f), 10.0f, 1.0f);
-                auto in = getLocalBounds().reduced (16, 10).withTrimmedRight (290);
+                auto in = getLocalBounds().reduced (16, 10).withTrimmedRight (trip.isVisible() ? 418 : 290);
                 auto strip = in.removeFromRight (180).reduced (0, 12).toFloat();
                 if (kit.favorite) drawIcon (g, Icon::heartFilled, in.removeFromLeft (22).toFloat().withSizeKeepingCentre (16, 16), p.red);
                 else in.removeFromLeft (22);
                 auto top = in.removeFromTop (in.getHeight() / 2);
+                // (the cloud) a tag after the name: SKETCH on the laptop while stand-ins play, PACKED once its sounds travel
+                const juce::String tag = sketch > 0 ? "SKETCH" : packed ? "PACKED" : juce::String();
+                const auto tagFont = headFont (11.0f);
+                const int tw = tag.isEmpty() ? 0 : (int) std::ceil (juce::GlyphArrangement::getStringWidth (tagFont, tag)) + 14;
+                const auto nameFont = headFont (14.0f);
+                const auto name = kit.name.toUpperCase();
+                const int nameW = juce::jmin (top.getWidth() - (tw > 0 ? tw + 8 : 0),
+                                              (int) std::ceil (juce::GlyphArrangement::getStringWidth (nameFont, name)) + 2);
                 g.setColour (p.text);
-                g.setFont (headFont (14.0f));
-                g.drawFittedText (kit.name.toUpperCase(), top, juce::Justification::bottomLeft, 1, 0.7f);
+                g.setFont (nameFont);
+                g.drawFittedText (name, top.withWidth (nameW), juce::Justification::bottomLeft, 1, 0.7f);
+                if (tw > 0)
+                {
+                    const auto colour = sketch > 0 ? p.amber : p.green;
+                    auto t = juce::Rectangle<float> ((float) (top.getX() + nameW + 8), (float) top.getBottom() - 19.0f, (float) tw, 18.0f);
+                    g.setColour (colour.withAlpha (0.16f));
+                    g.fillRoundedRectangle (t, 5.0f);
+                    g.setColour (colour);
+                    g.drawRoundedRectangle (t.reduced (0.5f), 5.0f, 1.0f);
+                    g.setFont (tagFont);
+                    g.drawText (tag, t, juce::Justification::centred, false);
+                }
                 g.setColour (p.dim);
                 g.setFont (uiFont (14.0f, false));
                 juce::String info = gg::genreName (kit.genre);
@@ -78,6 +137,8 @@ namespace ggui
                 if (kit.bpm > 0) info << "  -  " << juce::String (kit.bpm, 0) << " BPM";
                 info << "  -  " << kit.numFilled() << " pads";
                 if (kit.created > 0) info << "  -  " << juce::Time (kit.created).toString (true, true, false);
+                if (kit.pickedAway) info << "  -  picked away from home";
+                if (sketch > 0) info << "  -  " << sketch << " stand-in" << (sketch == 1 ? "" : "s");
                 g.drawFittedText (info, in, juce::Justification::topLeft, 1, 0.7f);
 
                 const auto& shown = kit.shownSlots();          // 17, 23 or 32 pads
@@ -97,7 +158,9 @@ namespace ggui
             juce::File file;
             std::function<void (const gg::Kit&)> onExport;
             std::function<void()> onLoaded;
-            juce::TextButton load { "LOAD" }, exp { "EXPORT" }, second;
+            juce::TextButton load { "LOAD" }, exp { "EXPORT" }, second, trip;
+            int sketch = 0;            // (the laptop) its sounds heard by stand-ins
+            bool packed = false;       // its real sounds are in the cloud (TAKE ON TRIP)
         };
 
         // One of my grooves: a little picture of it, where it came from, and what to do with it

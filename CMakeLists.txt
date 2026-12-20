@@ -116,6 +116,7 @@ set(GG_UI_SOURCES
     Source/ui/KitsPage.cpp
     Source/ui/ExportPanel.cpp
     Source/ui/HelpPanel.cpp
+    Source/ui/CloudPanel.cpp
     Source/ui/SaucePage.cpp
     Source/ui/FxPage.cpp)
 

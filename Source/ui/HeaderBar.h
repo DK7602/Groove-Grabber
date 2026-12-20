@@ -35,6 +35,7 @@ namespace ggui
         std::function<void (int)> onTab;
         std::function<void()> onThemeChanged;
         std::function<void (int)> onHelp;              // 0 = the manual, 1 = About
+        std::function<void()> onCloud;                 // the CLOUD panel (working away from home)
         const juce::TextButton& getTabButton (int page) const   { return *tabs[page]; }   // (for the tests)
         juce::Rectangle<int> getLogoArea() const noexcept        { return logoArea; }
         int getControlsLeft() const noexcept                     { return keyLabel.getX(); }   // where KEY starts
@@ -59,7 +60,7 @@ namespace ggui
         juce::ComboBox key;
         DragNumber bpm;
         IconButton importSong { "Import song", Icon::music }, theme { "theme", Icon::moon }, gear { "settings", Icon::gear },
-                   help { "manual", Icon::help };
+                   help { "manual", Icon::help }, cloud { "cloud", Icon::cloud };
         std::unique_ptr<juce::FileChooser> chooser;
         juce::Rectangle<int> logoArea, keyLabel, bpmLabel;
         float titleH = 46.0f, grabberH = 20.0f;                       // GROOVE and GRABBER (font heights)
