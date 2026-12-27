@@ -2042,6 +2042,89 @@ namespace
 
     // Stand-ins (away from home, the drive left behind): each one made to a real sound's measurements has to sound like
     // that kind of sound to the same analysis that sorted the library, and a kick or 808 at the real one's note
+    // "Bass" and "Sub" one-shots: on the 808 pad only when they sound like an 808; a sound its pack calls an 808 first;
+    // MANUALLY PICK's list (every sound of the pad's kind, best fit first)
+    void testBassAndPick (gg::SoundListPtr sounds)
+    {
+        section ("808s called bass, and MANUALLY PICK");
+        ggtest::Synth syn;
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        const auto dir = testRoot().getChildFile ("Bass Names/Kit Pack/Bass");
+        dir.deleteRecursively();
+        auto tone = [&] (float hz, float seconds, float harmonics)
+        {
+            juce::AudioBuffer<float> b (2, (int) (syn.sr * seconds));
+            for (int i = 0; i < b.getNumSamples(); ++i)
+            {
+                const float t = (float) (i / syn.sr), w = juce::MathConstants<float>::twoPi * hz * t;
+                float v = std::sin (w);
+                for (int n = 2; n <= 8; ++n) v += harmonics / (float) n * std::sin (w * (float) n);
+                v *= 0.4f * std::exp (-t / (seconds * 0.5f)) * juce::jmin (1.0f, t / 0.004f);
+                b.setSample (0, i, v);
+                b.setSample (1, i, v);
+            }
+            return b;
+        };
+        auto analyse = [&] (const juce::String& name, const juce::AudioBuffer<float>& b)
+        {
+            const auto f = dir.getChildFile (name);
+            ggtest::Synth::write (f, b, syn.sr);
+            gg::SoundInfo info;
+            gg::analysis::analyzeFile (f, "Kit Pack/Bass", fm, info);
+            return info;
+        };
+        const auto sub = analyse ("Bass 01.wav", syn.bass808 (41.2f, 1.6f));
+        const auto subWord = analyse ("Sub 02.wav", syn.bass808 (46.2f, 1.2f));
+        const auto high = analyse ("Bass 03.wav", tone (220.0f, 1.2f, 0.6f));
+        const auto named = analyse ("808 Boom 04.wav", syn.bass808 (41.2f, 1.6f));
+        std::cout << "  bass 01: " << gg::catName (sub.cat) << ", sub 02: " << gg::catName (subWord.cat) << ", bass 03 ("
+                  << juce::roundToInt (high.pitchHz) << " Hz): " << gg::catName (high.cat) << std::endl;
+        check (sub.cat == gg::Cat::bass808 && subWord.cat == gg::Cat::bass808, "a low \"Bass\" or \"Sub\" that sounds like an 808 goes on the 808 pad");
+        check (high.cat == gg::Cat::melodic, "a \"Bass\" that's a higher note (an instrument's) doesn't");
+        check (named.cat == gg::Cat::bass808, "a sound called 808 is an 808");
+
+        // the same sound: the one its pack calls an 808 is picked first
+        {
+            auto list = std::make_shared<gg::SoundList>();
+            list->push_back (sub);
+            list->push_back (named);
+            gg::KitOptions opts;
+            opts.genre = gg::Genre::trap;
+            gg::KitGenerator gen (list, opts);
+            gg::Kit kit;
+            const auto r = gen.ranked (kit, gg::Slot::bass808);
+            check (r.size() == 2 && r[0].path == named.path && r[0].fit == 1.0f && r[1].fit < 1.0f,
+                   "the 808 pad likes \"808 Boom\" better than the same sound called \"Bass 01\"");
+        }
+
+        // MANUALLY PICK: every snare in the library, best first, the one on the pad too; one on another pad last
+        {
+            gg::KitOptions opts;
+            opts.genre = gg::Genre::boomBap;
+            gg::KitGenerator gen (sounds, opts);
+            auto kits = gen.generateAll (7);
+            if (kits.empty()) { check (false, "a kit to pick for"); return; }
+            auto& kit = kits[0];
+            int snares = 0;
+            for (auto& s : *sounds) if (s.isUsable() && s.cat == gg::Cat::snare) ++snares;
+            const auto r = gen.ranked (kit, gg::Slot::snare);
+            bool sorted = true, hasCurrent = false;
+            for (size_t i = 0; i < r.size(); ++i)
+            {
+                if (i > 0 && ! r[i - 1].inKit && ! r[i].inKit && r[i].score > r[i - 1].score) sorted = false;
+                if (r[i].path == kit[gg::Slot::snare].path) hasCurrent = true;
+            }
+            std::cout << "  snares to pick from: " << r.size() << " of " << snares << std::endl;
+            check ((int) r.size() == snares && sorted && hasCurrent && ! r.empty() && r[0].fit == 1.0f,
+                   "MANUALLY PICK lists every snare, best fit first, the one on the pad too");
+            // (a sound already on another pad of the kit goes last)
+            kit[gg::Slot::snare2].path = r[0].path;
+            const auto again = gen.ranked (kit, gg::Slot::snare);
+            check (again.back().path == r[0].path && again.back().inKit, "a sound already on another pad comes last");
+        }
+    }
+
     void testStandIns (gg::SoundListPtr sounds)
     {
         section ("Stand-ins: sounds made to your sounds' measurements");
@@ -2920,6 +3003,7 @@ int main (int argc, char** argv)
     testGenerator (sounds);
     testPlayer (sounds);
     testStandIns (sounds);
+    testBassAndPick (sounds);
     testCloud (sounds);
     testHarvest();
     testSongAnalysis();

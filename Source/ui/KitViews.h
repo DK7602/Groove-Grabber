@@ -45,6 +45,7 @@ namespace ggui
         void filesDropped (const juce::StringArray&, int, int) override;
         gg::Slot getSlot() const noexcept                      { return slot; }
         std::function<void()> onSelect;
+        std::function<void (gg::Slot)> onManualPick;           // "Manually pick...": every sound of its kind, best fit first
 
     private:
         void showMenu();
@@ -66,6 +67,7 @@ namespace ggui
         void resized() override;
         void paint (juce::Graphics&) override;        // the SONG FX row's label
         std::function<void()> onSelect;
+        std::function<void (gg::Slot)> onManualPick;
 
     private:
         void timerCallback() override;
@@ -108,6 +110,7 @@ namespace ggui
         void paint (juce::Graphics&) override;
         void resized() override;
         void setFitBars (int bars);       // FIT on the pad picked (an FX pad): 0 (as it is), 1, 2, 4, 8 bars
+        std::function<void (gg::Slot)> onManualPick;   // MANUALLY PICK... beside the alternatives
 
     private:
         void applyKnobs();
@@ -118,6 +121,7 @@ namespace ggui
         LabelledKnob tune { "Tune", -12.0, 12.0, 0.1, 0.0, " st" }, start { "Start", 0.0, 250.0, 1.0, 0.0, " ms" },
                      length { "Length", 5.0, 100.0, 1.0, 100.0, " %" }, gain { "Gain", -24.0, 12.0, 0.1, 0.0, " dB" };
         juce::TextButton reverse { "REVERSE" }, lock { "LOCK" }, fitBtn { "FIT" };   // FIT: FX pads only
+        juce::TextButton seeAll { "MANUALLY PICK..." };
         IconButton playBtn { "play", Icon::play };
         juce::OwnedArray<AltTile> alts;
         juce::String shownPath;

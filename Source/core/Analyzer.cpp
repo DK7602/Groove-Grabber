@@ -113,6 +113,7 @@ namespace gg::analysis
             {
                 set (Cat::bass808, 0.8f);
                 g.saysBass = true;
+                g.saysSub = hasAny (t, { "sub", "subs", "subbass", "808bass" });   // (trusted, like "808")
             }
 
             // percussion, with its kind
@@ -232,6 +233,7 @@ namespace gg::analysis
             g.saysMelodic = g.saysMelodic || (fg.saysMelodic && hit.cat == Cat::melodic);
             g.says808 = g.says808 || (fg.says808 && hit.cat == Cat::bass808);
             g.saysBass = g.saysBass || (fg.saysBass && hit.cat == Cat::bass808);
+            g.saysSub = g.saysSub || (fg.saysSub && hit.cat == Cat::bass808);
             if (hit.cat == Cat::closedHat || hit.cat == Cat::openHat)
             {
                 g.saysOpen = g.saysOpen || fg.saysOpen;
@@ -855,6 +857,20 @@ namespace gg::analysis
                 c = Cat::bass808;
             if (c == Cat::bass808 && g.saysKick && ! (s.decayMs > 380 && s.pitchConf > 0.5f))
                 c = Cat::kick;
+
+            // "Bass" (and no "808" or "sub"): kit packs often call their 808s that, but an instrument's bass note can be
+            // called that too. It goes on the 808 pad only if it sounds like one: a low note, most of it in the low end.
+            // (A note above about D3, or a sound that's mostly mids, is an instrument: never put in a kit.)
+            if (c == Cat::bass808 && g.saysBass && ! g.says808 && ! g.saysSub)
+            {
+                const bool highNote = s.pitchConf > 0.6f && s.pitchHz > 150.0f;
+                const bool allMids = s.subShare + s.lowShare < 0.25f && s.centroidHz > 600.0f;
+                if (highNote || allMids)
+                {
+                    c = Cat::melodic;
+                    conf = 0.7f;
+                }
+            }
 
             // a long, steady, clearly pitched sound with no drum name is an instrument note, not a drum
             if (g.cat == Cat::unknown && s.duration > 1.5f && s.decayMs > 900.0f && s.pitchConf > 0.75f

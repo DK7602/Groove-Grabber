@@ -337,6 +337,8 @@ namespace ggui
         const auto& st = (*kit)[slot];
         juce::PopupMenu m;
         m.addSectionHeader (gg::slotName (slot) + (st.isEmpty() ? juce::String() : " - " + shortName (st.path)));
+        m.addItem (7, "Manually pick...  (every " + gg::slotName (slot) + " sound, best fit first)");
+        m.addSeparator();
         if (gg::isBankSlot (slot)) m.addItem (1, "Song FX: on every kit, kept when regenerating", false);
         else m.addItem (1, st.locked ? "Unlock" : "Lock (keep it when regenerating)", ! st.isEmpty());
         m.addItem (2, "Show the file", ! st.isEmpty());
@@ -360,6 +362,7 @@ namespace ggui
                 case 4: proc.library->setRating (s.path, -1); proc.setSlotSound (proc.activeKit, slot, {}); break;
                 case 5: s.userTune = 0; s.startMs = 0; s.lengthPct = 100; s.gainDb = 0; s.reverse = false; proc.kitChanged (proc.activeKit); break;
                 case 6: proc.setSlotSound (proc.activeKit, slot, {}); break;
+                case 7: if (onManualPick) onManualPick (slot); break;
                 default: break;
             }
         });
@@ -372,6 +375,7 @@ namespace ggui
         {
             auto* t = tiles.add (new PadTile (proc, (gg::Slot) i));
             t->onSelect = [this] { refresh(); if (onSelect) onSelect(); };
+            t->onManualPick = [this] (gg::Slot sl) { if (onManualPick) onManualPick (sl); };
             addAndMakeVisible (t);
         }
         startTimerHz (30);
@@ -575,6 +579,10 @@ namespace ggui
         playBtn.setTooltip ("Hear the pad");
         playBtn.onClick = [this] { proc.auditionSlot (proc.selectedSlot); };
         addAndMakeVisible (playBtn);
+        seeAll.getProperties().set ("style", "ghost");
+        seeAll.setTooltip ("Every sound in your library for this pad, best fit for the kit first: click one to put it on the pad");
+        seeAll.onClick = [this] { if (onManualPick) onManualPick (proc.selectedSlot); };
+        addAndMakeVisible (seeAll);
         for (int i = 0; i < 5; ++i)
         {
             auto* a = alts.add (new AltTile (proc));
@@ -613,6 +621,7 @@ namespace ggui
         }
         lock.setEnabled (has && ! gg::isBankSlot (proc.selectedSlot));     // (Song FX: kept anyway)
         playBtn.setEnabled (has);
+        seeAll.setEnabled (kit != nullptr);     // (an empty pad too: pick something for it)
         if (has)
         {
             const auto& st = (*kit)[slot];
@@ -735,7 +744,7 @@ namespace ggui
         playBtn.setBounds (waveRow.removeFromLeft (34).withSizeKeepingCentre (34, 34));
         waveRow.removeFromLeft (8);
         wave.setBounds (waveRow);
-        left.removeFromTop (22);   // "alternatives" label
+        seeAll.setBounds (left.removeFromTop (22).removeFromRight (150).withTrimmedBottom (2).translated (-3, -2));   // (beside the label)
         const int w = left.getWidth() / alts.size();
         for (auto* a : alts) a->setBounds (left.removeFromLeft (w).reduced (3, 0));
 

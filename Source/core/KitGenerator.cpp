@@ -88,6 +88,9 @@ namespace gg
 
         // a pack named after the style ("West Coast Drums", "Phonk Kit") or the era ("80s Drum Machines")
         pathBonus.assign (sounds->size(), 0.0f);
+        named808.assign (sounds->size(), false);
+        for (int idx : pools[(size_t) Cat::bass808])
+            named808[(size_t) idx] = (*sounds)[(size_t) idx].path.contains ("808");
         const auto eraWords = eraPathWords (opts.era);
         if (opts.subStyle > 0 || ! eraWords.isEmpty())
             for (auto& pool : pools)
@@ -178,6 +181,9 @@ namespace gg
             case Slot::bass808:
                 score += 0.12f * s.pitchConf;
                 if (s.decayMs < 210) score -= 0.2f;
+                // a sound its pack calls an 808 beats one it calls "bass" or "sub" (often an 808 too, not always)
+                if (auto it = byPath.find (s.path); it != byPath.end() && (size_t) it->second < named808.size() && named808[(size_t) it->second])
+                    score += 0.1f;
                 break;
             case Slot::tomLow: case Slot::tomMid: case Slot::tomHigh:
                 score += 0.08f * s.pitchConf;
@@ -439,6 +445,39 @@ namespace gg
         std::partial_sort (scored.begin(), scored.begin() + (long) keep, scored.end(), [] (auto& a, auto& b) { return a.first > b.first; });
         juce::StringArray out;
         for (size_t i = 0; i < keep; ++i) out.add ((*sounds)[(size_t) scored[i].second].path);
+        return out;
+    }
+
+    std::vector<KitGenerator::Ranked> KitGenerator::ranked (const Kit& kit, Slot slot) const
+    {
+        const auto& pool = pools[(size_t) slotCat (slot)];
+        Kit without = kit;
+        without[slot] = {};
+        std::vector<Ranked> out;
+        out.reserve (pool.size());
+        for (int idx : pool)
+        {
+            const auto& s = (*sounds)[(size_t) idx];
+            Ranked r;
+            r.path = s.path;
+            const float context = contextScore (s, slot, without, {});
+            r.inKit = context <= -10.0f;             // (on another pad already)
+            r.score = baseScore (s, slot, kit.target) + (r.inKit ? 0.0f : context);
+            out.push_back (std::move (r));
+        }
+        // best first; one already on another pad goes after the rest (still there to pick)
+        std::stable_sort (out.begin(), out.end(), [] (const Ranked& a, const Ranked& b)
+        {
+            if (a.inKit != b.inKit) return ! a.inKit;
+            return a.score > b.score;
+        });
+        if (! out.empty())
+        {
+            // how close to the best one (a score 0.6 below it, about a different kind of sound for the style, is 0)
+            float best = -1.0e9f;
+            for (auto& r : out) best = juce::jmax (best, r.score);
+            for (auto& r : out) r.fit = juce::jlimit (0.0f, 1.0f, 1.0f - (best - r.score) / 0.6f);
+        }
         return out;
     }
 

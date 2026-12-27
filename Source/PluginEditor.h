@@ -11,6 +11,7 @@
 #include "ui/SaucePage.h"
 #include "ui/FxPage.h"
 #include "ui/CloudPanel.h"
+#include "ui/PickPanel.h"
 
 class GrooveGrabberEditor : public juce::AudioProcessorEditor,
                             private juce::ChangeListener,
@@ -36,6 +37,7 @@ public:
     ggui::KitsPage& getKitsPage()      { return kitsPage; }
     ggui::FxPage& getFxPage()          { return fxPage; }
     ggui::CloudPanel& getCloudPanel()  { return cloudPanel; }
+    ggui::PickPanel& getPickPanel()    { return pickPanel; }
     float getZoom() const              { return content.getTransform().getScaleFactor(); }
     juce::Component& getContent()      { return content; }
 
@@ -59,6 +61,7 @@ private:
     ggui::ExportPanel exporter;
     ggui::HelpPanel help;
     ggui::CloudPanel cloudPanel;
+    ggui::PickPanel pickPanel;
     int tab = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GrooveGrabberEditor)

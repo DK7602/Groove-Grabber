@@ -21,6 +21,7 @@ namespace gg::analysis
         bool loopWord = false;
         bool says808 = false, saysKick = false, saysHat = false, saysOpen = false, saysClosed = false;
         bool saysBass = false;        // "bass", "sub" (not just "808", which is also a drum machine)
+        bool saysSub = false;         // "sub", "sub bass": a claim about the low end (trusted on the 808 pad)
         bool saysMelodic = false;     // vocal / instrument words ("Vocal - Loops", "Synth", "Keys")
     };
 

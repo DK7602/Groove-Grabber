@@ -622,6 +622,8 @@ namespace ggui
             }
         };
         exportKit.onClick = [this] { if (onExport) onExport(); };
+        grid.onManualPick = [this] (gg::Slot sl) { if (onManualPick) onManualPick (sl); };
+        detail.onManualPick = [this] (gg::Slot sl) { if (onManualPick) onManualPick (sl); };
         transport.onEditGroove = [this] { if (onEditGroove) onEditGroove(); };
     }
 

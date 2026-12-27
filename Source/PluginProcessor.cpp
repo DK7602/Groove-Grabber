@@ -899,6 +899,19 @@ juce::StringArray GrooveGrabberProcessor::alternativesFor (int kitIndex, gg::Slo
     return gen.alternatives (kits[(size_t) kitIndex], slot, count);
 }
 
+std::vector<gg::KitGenerator::Ranked> GrooveGrabberProcessor::rankedFor (int kitIndex, gg::Slot slot)
+{
+    if (! juce::isPositiveAndBelow (kitIndex, (int) kits.size())) return {};
+    const auto& kit = kits[(size_t) kitIndex];
+    // (the kit's own genre, style and decade: one opened from MY KITS may not be BUILD's)
+    auto opts = options;
+    opts.genre = kit.genre;
+    if (kit.styleId.isNotEmpty()) opts.subStyle = gg::styleIndex (kit.genre, kit.styleId);
+    if (kit.era >= 0) opts.era = kit.era;
+    gg::KitGenerator gen (soundsForKits(), opts);
+    return gen.ranked (kit, slot);
+}
+
 void GrooveGrabberProcessor::loadKit (const gg::Kit& k, int into)
 {
     while (kits.size() < 4)
@@ -1058,6 +1071,12 @@ void GrooveGrabberProcessor::renderKits()
                 if (! a->load() || renderGeneration.load() != generation) return;
                 playables[(size_t) i] = pk;
                 if (i == activeKit) updatePlayerKit();
+                // (MANUALLY PICK: the pad plays its new sound as soon as it's ready, tuned and trimmed like the kit's)
+                if (i == activeKit && auditionAfterRender >= 0)
+                {
+                    auditionSlot ((gg::Slot) auditionAfterRender);
+                    auditionAfterRender = -1;
+                }
                 sendChangeMessage();
             });
         });
