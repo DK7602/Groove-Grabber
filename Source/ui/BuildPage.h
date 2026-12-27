@@ -86,6 +86,7 @@ namespace ggui
         void resized() override;
         std::function<void()> onExport;
         std::function<void()> onEditGroove;     // open BUILD's groove on SAUCE
+        std::function<void (gg::Slot)> onManualPick;   // a pad's "Manually pick..."
         TransportBar& getTransport() noexcept   { return transport; }     // (for the tests)
         SongPanel& getSongPanel() noexcept      { return song; }
 

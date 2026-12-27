@@ -2,7 +2,7 @@
 #include "StandaloneBridge.h"
 
 GrooveGrabberEditor::GrooveGrabberEditor (GrooveGrabberProcessor& p)
-    : AudioProcessorEditor (p), proc (p), header (p), build (p), library (p), kitsPage (p), sauce (p), fxPage (p), exporter (p), help (p), cloudPanel (p)
+    : AudioProcessorEditor (p), proc (p), header (p), build (p), library (p), kitsPage (p), sauce (p), fxPage (p), exporter (p), help (p), cloudPanel (p), pickPanel (p)
 {
     ggui::setLight (proc.getSettings().isLightTheme());
     lnf->refreshColours();
@@ -19,12 +19,15 @@ GrooveGrabberEditor::GrooveGrabberEditor (GrooveGrabberProcessor& p)
     content.addChildComponent (exporter);
     content.addChildComponent (help);
     content.addChildComponent (cloudPanel);
+    content.addChildComponent (pickPanel);
 
     header.onTab = [this] (int t) { showTab (t); };
     header.onThemeChanged = [this] { themeChanged(); };
     header.onHelp = [this] (int page) { help.show (page); };
     header.onCloud = [this] { cloudPanel.show(); };
     cloudPanel.onChanged = [this] { refreshAll(); };
+    build.onManualPick = [this] (gg::Slot slot) { pickPanel.show (slot); };
+    pickPanel.onChanged = [this] { refreshAll(); };
     build.onExport = [this] { if (auto* k = proc.getActiveKit()) exporter.show (*k); };
     build.onEditGroove = [this] { showTab (3); sauce.openGroove (proc.grooveId); };
     kitsPage.onExport = [this] (const gg::Kit& k) { exporter.show (k); };
@@ -135,6 +138,11 @@ bool GrooveGrabberEditor::keyPressed (const juce::KeyPress& k)
         help.show (0);
         return true;
     }
+    if (k == juce::KeyPress::escapeKey && pickPanel.isVisible())
+    {
+        pickPanel.close();
+        return true;
+    }
     if (k == juce::KeyPress::escapeKey && cloudPanel.isVisible())
     {
         cloudPanel.setVisible (false);
@@ -183,4 +191,5 @@ void GrooveGrabberEditor::resized()
     exporter.setBounds (all);
     help.setBounds (all);
     cloudPanel.setBounds (all);
+    pickPanel.setBounds (all);
 }

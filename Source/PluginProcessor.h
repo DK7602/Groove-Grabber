@@ -69,6 +69,15 @@ public:
     void setSlotSound (int kitIndex, gg::Slot, const juce::String& path);
     void setAllLocked (int kitIndex, bool locked);
     juce::StringArray alternativesFor (int kitIndex, gg::Slot, int count = 5);
+    // MANUALLY PICK (a pad's right-click menu): every sound of the pad's kind, best fit for the kit first
+    std::vector<gg::KitGenerator::Ranked> rankedFor (int kitIndex, gg::Slot);
+    // Put a sound on a pad of the kit you're looking at and play the pad once it's rendered (MANUALLY PICK)
+    void pickSound (gg::Slot slot, const juce::String& path)
+    {
+        auditionAfterRender = (int) slot;
+        setSlotSound (activeKit, slot, path);
+    }
+    int auditionAfterRender = -1;
 
     // ---- the Song FX bank: up to 8 effects for the song (FX tab > ADD TO SONG FX). Every kit plays them on its Song FX
     // pads (notes 69 up; 4, 6 or 8 by its size). Saved with the song; GENERATE, REGENERATE and LOAD never touch it. ----

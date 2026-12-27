@@ -12,7 +12,8 @@ namespace gg
                                           // 5: paths by their drive (core/Drives), sounds on a drive not plugged in kept
         // Bump when the classification rules change: cached sounds are re-sorted from their stored
         // measurements on the next start (no files are read again).
-        constexpr int rulesVersion = 4;   // 4: one long build that peaks late is an effect, not a loop
+        constexpr int rulesVersion = 5;   // 4: one long build that peaks late is an effect, not a loop
+                                          // 5: a "Bass" that is a high note or all mids is an instrument, not an 808
 
         juce::String folderPartsBetween (const juce::File& root, const juce::File& file)
         {

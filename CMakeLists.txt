@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 # Windows: link the C++ runtime into the plug-in itself, so a DAW's plug-in scanner never trips over missing runtime DLLs
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(GrooveGrabber VERSION 1.0.40 LANGUAGES C CXX)
+project(GrooveGrabber VERSION 1.0.41 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -117,6 +117,7 @@ set(GG_UI_SOURCES
     Source/ui/ExportPanel.cpp
     Source/ui/HelpPanel.cpp
     Source/ui/CloudPanel.cpp
+    Source/ui/PickPanel.cpp
     Source/ui/SaucePage.cpp
     Source/ui/FxPage.cpp)
 

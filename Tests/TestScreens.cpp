@@ -827,6 +827,51 @@ int runScreenshots (const juce::File& outDir)
         ga::sharedFolder().getChildFile ("Cloud/gg/sync.json").deleteFile();
     }
 
+    // MANUALLY PICK (a pad's right-click menu, or MANUALLY PICK... beside the alternatives): every snare, best fit first;
+    // a click puts it on the pad, PUT BACK returns the old one, the search box narrows the list
+    {
+        std::unique_ptr<GrooveGrabberEditor> ed (dynamic_cast<GrooveGrabberEditor*> (proc.createEditor()));
+        ed->setSize (1440, 900);
+        ed->showTab (0);
+        pump (200);
+        auto& pick = ed->getPickPanel();
+        if (auto* kit = proc.getActiveKit())
+        {
+            const auto was = (*kit)[gg::Slot::snare].path;
+            pick.show (gg::Slot::snare);
+            pump (300);
+            save (*ed, outDir.getChildFile ("pick-snare.png"));
+            int other = -1;
+            for (int i = 0; i < pick.numShown() && other < 0; ++i)
+                if (pick.pathAt (i) != was) other = i;
+            bool ok = pick.isVisible() && pick.numAll() >= 2 && pick.numShown() == pick.numAll() && other >= 0;
+            if (other >= 0)
+            {
+                pick.pickForTests (other);
+                pump (300);
+                ok = ok && proc.getActiveKit() != nullptr && (*proc.getActiveKit())[gg::Slot::snare].path == pick.pathAt (other);
+                save (*ed, outDir.getChildFile ("pick-snare-picked.png"));
+                pick.putBackForTests();
+                pump (100);
+                ok = ok && (*proc.getActiveKit())[gg::Slot::snare].path == was;
+            }
+            std::cout << (ok ? "  ok: " : "  FAIL: ") << "MANUALLY PICK lists the snares, puts one on the pad, and puts the old one back" << std::endl;
+            if (! ok) ++failures;
+            pick.searchForTests ("dusty");
+            pump (100);
+            bool narrowed = pick.numShown() > 0 && pick.numShown() < pick.numAll();
+            for (int i = 0; i < pick.numShown(); ++i) narrowed = narrowed && pick.pathAt (i).toLowerCase().contains ("dusty");
+            std::cout << (narrowed ? "  ok: " : "  FAIL: ") << "the search box narrows the list" << std::endl;
+            if (! narrowed) ++failures;
+            pick.close();
+            pick.show (gg::Slot::bass808);
+            pump (300);
+            save (*ed, outDir.getChildFile ("pick-808.png"));
+            pick.close();
+        }
+        else { std::cout << "  FAIL: no kit to pick for" << std::endl; ++failures; }
+    }
+
     // saved state: round trip, and a damaged / oversized one doesn't crash
     {
         proc.editGroove ("trap1", gg::withStep (*proc.getGroove ("trap1"), gg::Slot::kick, 3, 2, gg::mediumHit));

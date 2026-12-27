@@ -103,6 +103,7 @@ Three folders are added for you: My Recordings, Harvested, and your Sample Snagg
 
 - **Type:** Kick, 808, Snare, Clap, Rim, Closed Hat, Open Hat, Tom, Crash, Ride, Perc or FX. It uses the sound itself plus clues in the file and folder names, including drum-machine shorthand (BD, SD, CP, CH, OH, LT, MT, HT, CY, RS, CB). From the sound alone it tells a kick from a tom by its note and its sub, a clap from a snare by the clap's separate bursts, and a closed hat from an open hat and an open hat from a crash by how long each one rings.
 - **"808" in a name:** "808 Bass" or a folder of 808s is the bass; "808 Snare", "808 LT" or a "TR-808" kit folder is the drum machine's own sound.
+- **"Bass" or "Sub" in a name:** many kit packs call their 808s that, so they can go on the 808 pad. A "Sub" is trusted (the word is about the low end). A "Bass" goes on the 808 pad only if it sounds like one, a low note with most of it in the low end: a higher bass note (above about D3) or one that's mostly mids is an instrument's, filed as Vocal / Melodic and never put in a kit. When two sounds fit the 808 pad about as well, the one its pack calls an 808 wins. Right-click a sound and pick "It's really a..." if you disagree.
 - **Character:** punch, warmth, brightness, room, vintage, aggression and live feel.
 - **Pitch** (the NOTE column), length, and problems such as clipping or hiss. An 808 that drops from an octave up or slides into its note is tuned by the note it lands on.
 
@@ -229,6 +230,9 @@ The kit you're editing shows its pads: Kick, 808, Snare, Clap, Rim, Closed Hat, 
 - **Drag a pad into your DAW** to use that one sound on its own.
 - **Drop a sound file on a pad** to replace it with your own.
 - **The lock icon** on a pad keeps it when you regenerate.
+- **Right-click a pad** for Manually pick..., Lock, Show the file, Favourite, Never use this sound again, Reset and Clear.
+
+**Manually pick** (right-click a pad > Manually pick..., or MANUALLY PICK... beside the pad editor's ALTERNATIVES) lists every sound in your library of that pad's kind, the best fit first: for the kit's genre, style and decade, and for the sounds already on the kit (a kick that leaves room for the 808, toms that step apart, hats from one pack...). Each row shows its name, its pack and folder, its note (kick, 808 and toms) and length, and how well it fits (Top fit, Good fit, OK, Far off). **Click one** and it goes on the pad and plays, tuned and trimmed like the rest of the kit, so you can click down the list (or use the arrow keys) until one sounds right. **ON THE PAD** marks the one it has now, **WAS ON THE PAD** the one it had when you opened the list, and a sound already on another pad says so and comes last. Type in the search box (or just start typing) to find a name, pack or folder. **PUT BACK** returns the sound the pad had; **DONE** (or Esc) closes the list. It works on an empty pad too, and on the Song FX pads.
 
 **SONG FX** (the slim row under the pads) holds the song's own effects: the risers, impacts, tape stops and so on you add from the FX tab with ADD TO SONG FX. They belong to the song, not to one kit, so all four kits play them, and GENERATE KITS, REGENERATE and loading a kit never change them. They're saved with your song (your DAW project). They play on notes 69 and up (A3 in Cubase's naming), past any kit's own pads: a 17-sound kit has 4 Song FX pads, a 23-sound kit 6 and a 32-sound kit 8. The bank always keeps all 8, so if you switch to a smaller KIT SIZE the extra ones wait ("+4 waiting") until you switch back. Click a Song FX pad to hear it and shape it in the pad editor (tune, start, length, gain, reverse, FIT): the change goes to every kit. Drop a file on it to replace it, or right-click > Clear this pad. Song FX pads have no lock: they're kept anyway. A kit you load from MY KITS brings the Song FX it was saved with only when your song has none yet.
 
@@ -240,7 +244,7 @@ The buttons above the pads act on the whole kit: **REGENERATE** (new sounds for 
 - **TUNE** (on top of the key tuning), **START** (skip the start of the sound), **LENGTH** (shorten it with a fade) and **GAIN** (on top of the level matching). Double-click a knob to reset it.
 - **REVERSE** and **LOCK**.
 - **FIT** (FX pads only: FX 1 to 4 and Song FX): click it to make the effect 1, 2, 4 or 8 bars at the kit's tempo, or as it is. A build-up ends on the bar line, a hit starts on it, a whoosh peaks on it (see FX: your effects). It's lit while a FIT is on, and the notes say "fit to 2 bars at 90 BPM".
-- **ALTERNATIVES:** five other sounds that fit the rest of this kit. Click one to hear it, **USE** to swap it in.
+- **ALTERNATIVES:** five other sounds that fit the rest of this kit. Click one to hear it, **USE** to swap it in. **MANUALLY PICK...** shows all of them (see Manually pick, above).
 
 **The groove bar** (very bottom)
 
@@ -667,7 +671,7 @@ Songs work the same way, for example "Still D.R.E.", "Regulate", "N.Y. State of 
 | Right-click a step (SAUCE) | Hard, medium, soft |
 | Ctrl-click a step (SAUCE; Alt-click on a Mac) | A roll: 2 quick hits, then 3 (triplet), then 1 |
 | Enter (in the description box) | Generate kits |
-| Esc | Close the manual, the export panel or the cloud panel |
+| Esc | Close the manual, the export panel, the cloud panel or the Manually pick list |
 | Double-click a slider or knob | Reset it |
 | Click the logo | Switch dark / light |
 | Right-click a sound (LIBRARY) | Fix its type, favourite it, ban it, put it on a pad |
@@ -675,6 +679,7 @@ Songs work the same way, for example "Still D.R.E.", "Regulate", "N.Y. State of 
 | Space (FX) | Play the effect you picked |
 | Drag a pad to your DAW | Use that one sound |
 | Drop a file on a pad | Replace that pad's sound |
+| Right-click a pad | Manually pick from every sound of its kind (best fit first), lock, favourite, clear |
 | Drop a .mid on SAUCE | Make it one of MY GROOVES (from Song Savant, your DAW...) |
 | Drop a song on IMPORT SONG or YOUR SONG | Import it: its key and tempo (and a MIDI file's drums) |
 
