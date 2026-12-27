@@ -744,7 +744,7 @@ namespace ggui
         playBtn.setBounds (waveRow.removeFromLeft (34).withSizeKeepingCentre (34, 34));
         waveRow.removeFromLeft (8);
         wave.setBounds (waveRow);
-        seeAll.setBounds (left.removeFromTop (22).removeFromRight (150).withTrimmedBottom (2).translated (-3, -2));   // (beside the label)
+        seeAll.setBounds (left.removeFromTop (28).removeFromRight (176).withTrimmedBottom (3).translated (-3, -1));   // (beside the label)
         const int w = left.getWidth() / alts.size();
         for (auto* a : alts) a->setBounds (left.removeFromLeft (w).reduced (3, 0));
 
