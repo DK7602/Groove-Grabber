@@ -232,6 +232,7 @@ namespace gg
         {
             SoundInfo s;
             if (! s.read (in, juce::jmin (ver, 4))) break;
+            s.findNoteInName();          // (not saved: worked out each time)
             // found by its drive, whatever letter it has today; its drive not plugged in: kept aside
             if (ver >= 5 && ga::isPortable (s.path))
             {
@@ -505,6 +506,7 @@ namespace gg
                             s.catConfidence = 1.0f;
                             s.percKind = c.percKind;
                             s.traits = c.traits;
+                            s.findNoteInName();
                         }
                     }
                 }

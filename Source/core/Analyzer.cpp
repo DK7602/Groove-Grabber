@@ -915,6 +915,7 @@ namespace gg::analysis
             s.percKind = PercKind::none;
 
         computeTraits (s, g);
+        s.findNoteInName();             // (a note its name gives: "808 10 - D#")
     }
 
     //==============================================================================

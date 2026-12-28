@@ -1,4 +1,5 @@
 #include "SoundInfo.h"
+#include <cstring>
 #include <cmath>
 
 namespace gg
@@ -51,9 +52,126 @@ namespace gg
         return {};
     }
 
+    float SoundInfo::noteHz() const noexcept
+    {
+        if (nameHz > 0) return nameHz;
+        return pitchHz > 0 && pitchConf >= 0.45f ? pitchHz : 0.0f;
+    }
+
     float SoundInfo::midiPitch() const noexcept
     {
-        return pitchHz > 0 ? 69.0f + 12.0f * std::log2 (pitchHz / 440.0f) : 0.0f;
+        const float hz = noteHz();
+        return hz > 0 ? 69.0f + 12.0f * std::log2 (hz / 440.0f) : 0.0f;
+    }
+
+    int noteInName (const juce::String& name, bool& strong, bool lastWordToo)
+    {
+        strong = false;
+        const int n = name.length();
+        auto at = [&name, n] (int i) -> juce::juce_wchar { return i >= 0 && i < n ? name[i] : 0; };
+        auto isAlnum = [] (juce::juce_wchar c) { return juce::CharacterFunctions::isLetterOrDigit (c); };
+        auto wordBefore = [&] (int i)
+        {
+            int e = i - 1;
+            while (e >= 0 && at (e) == ' ') --e;
+            int b = e;
+            while (b >= 0 && juce::CharacterFunctions::isLetter (at (b))) --b;
+            return name.substring (b + 1, e + 1).toLowerCase();
+        };
+        int best = -1, bestWeak = -1;
+        for (int i = 0; i < n; ++i)
+        {
+            const auto c = at (i);
+            const bool upper = c >= 'A' && c <= 'G', lower = c >= 'a' && c <= 'g';
+            if (! upper && ! lower) continue;
+            const auto before = at (i - 1);
+            if (juce::CharacterFunctions::isLetter (before)) continue;
+            static const int pcs[] = { 9, 11, 0, 2, 4, 5, 7 };       // A B C D E F G
+            int pc = pcs[(upper ? c - 'A' : c - 'a')];
+            int j = i + 1;
+            bool accidental = false;
+            if (at (j) == '#' || at (j) == 0x266F) { pc += 1; accidental = true; ++j; }
+            else if (upper && (at (j) == 'b' || at (j) == 0x266D) && ! juce::CharacterFunctions::isLetter (at (j + 1)))
+                { pc -= 1; accidental = true; ++j; }
+            else if (upper && at (j) == 'b' && at (j + 1) == 'm' && ! isAlnum (at (j + 2)))
+                { pc -= 1; accidental = true; ++j; }                    // "Bbm", "Ebm"
+            if (! upper && ! accidental) continue;                       // ("d#" yes, "a" no)
+            bool octave = false;
+            if (at (j) == '-' && juce::CharacterFunctions::isDigit (at (j + 1)) && ! isAlnum (at (j + 2))) { j += 2; octave = true; }
+            else if (juce::CharacterFunctions::isDigit (at (j)) && ! juce::CharacterFunctions::isDigit (at (j + 1))) { ++j; octave = true; }
+            bool quality = false;
+            for (auto* q : { "minor", "major", "min", "maj", "m" })
+            {
+                const int len = (int) std::strlen (q);
+                if (name.substring (j, j + len).equalsIgnoreCase (q) && ! isAlnum (at (j + len))
+                     && (len > 1 || at (j) == 'm'))                        // ("m" small: "Am"; "M" alone could be anything)
+                {
+                    j += len;
+                    quality = true;
+                    break;
+                }
+            }
+            if (isAlnum (at (j))) continue;                              // part of a word or a number ("Cymatics", "C40")
+            if (juce::CharacterFunctions::isDigit (before) && ! accidental) continue;   // ("808C" is a take)
+            if (octave && quality) continue;
+            auto word = wordBefore (i);
+            if (word == "of")                                            // ("Key of G")
+            {
+                int e = i - 1;
+                while (e >= 0 && at (e) == ' ') --e;
+                word = wordBefore (e - 1) == "key" ? juce::String ("key") : word;
+            }
+            const bool said = word == "key" || word == "note" || word == "in";
+            if (accidental || quality || said)
+            {
+                if (quality && ! accidental && ! said && word == "i") continue;   // ("I Am")
+                best = (pc + 12) % 12;
+                strong = true;
+                continue;
+            }
+            // a plain letter (with an octave or not): only where a note is clearly meant ("Kick A1" could be a pad's name)
+            int k = i - 1;
+            while (k >= 0 && at (k) == ' ') --k;
+            const auto open = at (k);
+            const bool bracketed = open == '(' || open == '[';
+            const bool afterDash = open == '-';
+            const bool last = name.substring (j).trim().isEmpty();
+            if (bracketed || afterDash || (lastWordToo && last && k >= 0))
+                bestWeak = (pc + 12) % 12;
+        }
+        if (best >= 0) return best;
+        return bestWeak;
+    }
+
+    void SoundInfo::findNoteInName()
+    {
+        nameHz = 0;
+        if (cat != Cat::kick && cat != Cat::bass808 && cat != Cat::tom) return;
+        auto file = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+        if (file.isEmpty()) file = path;
+        if (file.containsChar ('.')) file = file.upToLastOccurrenceOf (".", false, false);
+        bool strong = false;
+        const int pc = noteInName (file, strong, cat == Cat::bass808);
+        if (pc < 0) return;
+        const bool sure = pitchHz > 0 && pitchConf >= 0.45f;
+        const float measured = pitchHz > 0 ? 69.0f + 12.0f * std::log2 (pitchHz / 440.0f) : 0.0f;
+        if (sure)
+        {
+            // the ear is sure: the name wins only when it says another note outright (a sharp, a flat, a key...)
+            const float apart = std::abs (std::remainder (measured - (float) pc, 12.0f));
+            if (! strong || apart <= 1.0f) return;
+        }
+        // in the octave nearest what was measured; or where a kick or an 808 (C1 to B1) or a tom (C2 to B2) usually sits
+        int midi;
+        if (measured > 0)
+        {
+            midi = (int) std::round (measured);
+            const int d = ((pc - midi) % 12 + 12) % 12;
+            midi += d > 6 ? d - 12 : d;
+        }
+        else
+            midi = (cat == Cat::tom ? 36 : 24) + pc;          // (scientific octaves: MIDI 24 = C1, 32.7 Hz)
+        nameHz = 440.0f * std::pow (2.0f, ((float) midi - 69.0f) / 12.0f);
     }
 
     //==============================================================================

@@ -125,6 +125,7 @@ void GrooveGrabberProcessor::changeListenerCallback (juce::ChangeBroadcaster* so
     {
         fxCatalog->update (library->getSounds());     // (new FX get sorted in the background)
         publishLibraryToCloud();
+        tuneUntunedPads();
         sendChangeMessage();     // the library changed: pages refresh
         return;
     }
@@ -300,6 +301,34 @@ void GrooveGrabberProcessor::setEra (int era)
     for (int i = 0; i < gg::Traits::num; ++i)
         options.character[i] = juce::jlimit (0.0f, 1.0f, options.character[i] + after[(size_t) i] - before[(size_t) i]);
     notify();
+}
+
+bool GrooveGrabberProcessor::tuneUntunedPads (bool render)
+{
+    // A kick, 808 or tom left as it was because its note wasn't known (an 808 swapped in before 1.0.43 read "808 - D#"):
+    // tuned to the key now that it is. A pad already tuned keeps its tuning.
+    bool any = false;
+    for (int k = 0; k < (int) kits.size(); ++k)
+    {
+        auto& kit = kits[(size_t) k];
+        if (kit.key < 0 || ! kit.tuneToKey) continue;
+        for (int i = 0; i < gg::numSlots; ++i)
+        {
+            const auto slot = (gg::Slot) i;
+            auto& st = kit.slots[(size_t) i];
+            const auto kind = gg::slotKind (slot);
+            if (st.isEmpty() || std::abs (st.autoTune) > 0.01f || gg::isBankSlot (slot)
+                 || ! (kind == gg::Slot::kick || kind == gg::Slot::bass808 || gg::slotCat (slot) == gg::Cat::tom)) continue;
+            if (auto info = findSound (st.path); info.has_value() && info->noteFromName())
+                if (const float t = gg::KitGenerator::autoTuneFor (*info, slot, kit.key); std::abs (t) > 0.01f)
+                {
+                    st.autoTune = t;
+                    any = true;
+                }
+        }
+    }
+    if (any && render) { renderKits(); notify(); }
+    return any;
 }
 
 void GrooveGrabberProcessor::setKey (int key)
@@ -1419,6 +1448,7 @@ void GrooveGrabberProcessor::applyState (const juce::String& text)
     player.setVolume ((float) (double) v.getProperty ("volume", 0.9));
     player.setFollowHost ((bool) v.getProperty ("follow", true));
     if (options.bpm > 0) player.setTempo (options.bpm);
+    tuneUntunedPads (false);
     renderKits();
     notify();
 }

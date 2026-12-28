@@ -164,13 +164,24 @@ namespace ggui
     }
 
     //==============================================================================
-    PadTile::PadTile (GrooveGrabberProcessor& p, gg::Slot s) : proc (p), slot (s)
+    namespace
+    {
+        bool pitchedPad (gg::Slot slot)      // the pads tuned to the key by their note: kicks, 808s, toms
+        {
+            const auto kind = gg::slotKind (slot);
+            return ! gg::isBankSlot (slot) && (kind == gg::Slot::kick || kind == gg::Slot::bass808 || gg::slotCat (slot) == gg::Cat::tom);
+        }
+    }
+
+    PadTile::PadTile (GrooveGrabberProcessor& p, gg::Slot s)
+        : proc (p), slot (s),
+          baseTip (gg::slotName (s) + " - click to hear it, drag it into your DAW, drop a sound file on it to replace it. "
+                   "MIDI note " + juce::String (gg::mainNoteForSlot (s)) + " (" + gg::noteName (gg::mainNoteForSlot (s)) + ").")
     {
         wave.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (wave);
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
-        setTooltip (gg::slotName (slot) + " - click to hear it, drag it into your DAW, drop a sound file on it to replace it. "
-                    "MIDI note " + juce::String (gg::mainNoteForSlot (slot)) + " (" + gg::noteName (gg::mainNoteForSlot (slot)) + ").");
+        setTooltip (baseTip);
     }
 
     juce::Rectangle<int> PadTile::lockArea() const
@@ -263,8 +274,32 @@ namespace ggui
         }
         juce::String tag;
         const float tune = st.tune (kit->tuneToKey);
+        // the note it plays now, tuning and all ("A0"): worked out again when its sound, tuning or key changes
+        {
+            const auto key = st.path + "|" + juce::String (tune, 3) + "|" + juce::String (kit->key);
+            if (key != playsKey)
+            {
+                playsKey = key;
+                plays.clear();
+                auto tip = baseTip;
+                if (pitchedPad (slot))
+                    if (auto info = proc.findSound (st.path); info.has_value() && info->hasPitch())
+                    {
+                        const int was = (int) std::round (info->midiPitch()), now = (int) std::round (info->midiPitch() + tune);
+                        plays = gg::noteName (now);
+                        tip << "\nPlays " << plays;
+                        if (now != was) tip << " (" << gg::noteName (was) << " in the file"
+                                            << (std::abs (st.autoTune) > 0.01f && kit->tuneToKey && kit->key >= 0 ? ", tuned to " + gg::keyName (kit->key) : juce::String())
+                                            << ")";
+                        if (info->noteFromName()) tip << ". Its note was read from its name.";
+                    }
+                setTooltip (tip);
+            }
+        }
+        if (plays.isNotEmpty()) tag << plays;
         if (std::abs (st.autoTune) > 0.01f && kit->tuneToKey)
-            tag << (kit->key >= 0 ? "KEY " : "TO 808 ") << (st.autoTune > 0 ? "+" : "") << juce::String (st.autoTune, 1);
+            tag << (tag.isEmpty() ? "" : "  ") << (plays.isNotEmpty() && compact() ? "" : kit->key >= 0 ? "KEY " : "TO 808 ")
+                << (st.autoTune > 0 ? "+" : "") << juce::String (st.autoTune, 1);
         if (std::abs (st.userTune) > 0.01f) tag << (tag.isEmpty() ? "" : "  ") << (tune > 0 ? "+" : "") << juce::String (tune, 1) << " st";
         if (st.reverse) tag << (tag.isEmpty() ? "" : "  ") << "REV";
         // the sound's name, and its tuning under it (or beside it, on a short pad)
@@ -656,8 +691,18 @@ namespace ggui
                 if (std::abs (st.autoTune) > 0.01f && kit->tuneToKey)
                     n.add ("tuned " + juce::String (st.autoTune > 0 ? "+" : "") + juce::String (st.autoTune, 2) + " st to "
                            + (kit->key >= 0 ? gg::keyShortName (kit->key) : juce::String ("the 808")));
-                if (info->hasPitch() && (slot == gg::Slot::bass808 || slot == gg::Slot::kick || gg::slotCat (slot) == gg::Cat::tom))
-                    n.add ("note " + gg::noteName ((int) std::round (info->midiPitch() + st.tune (kit->tuneToKey))));
+                if (pitchedPad (slot))
+                {
+                    if (info->hasPitch())
+                    {
+                        const int was = (int) std::round (info->midiPitch());
+                        const int now = (int) std::round (info->midiPitch() + st.tune (kit->tuneToKey));
+                        n.add ("plays " + gg::noteName (now) + (now != was ? " (" + gg::noteName (was) + " in the file)" : juce::String())
+                               + (info->noteFromName() ? ", its note read from its name" : ""));
+                    }
+                    else if (kit->key >= 0 && kit->tuneToKey)
+                        n.add ("no clear note, so not tuned to the key: TUNE it by ear");
+                }
                 if (st.fitBars > 0)
                     n.add ("fit to " + juce::String (st.fitBars) + (st.fitBars == 1 ? " bar" : " bars") + " at "
                            + juce::String (juce::roundToInt (kit->bpm)) + " BPM");

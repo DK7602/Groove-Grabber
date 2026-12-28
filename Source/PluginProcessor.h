@@ -183,6 +183,7 @@ public:
     juce::SharedResourcePointer<gg::cloud::Link> cloud;
     void startCloud();                             // the window opened: sync (when it's on), and send the home list
     void publishLibraryToCloud();                  // the home computer: its list up (in the background; any change)
+    bool tuneUntunedPads (bool render = true);                       // kicks, 808s and toms whose note is known now (from its name): to the key
     void kitSavedOrChanged()                       { cloud->kitsChanged(); }
     void kitDeleted (const juce::String& kitId)    { cloud->kitDeleted (kitId); }
 
