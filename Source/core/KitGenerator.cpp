@@ -493,6 +493,15 @@ namespace gg
         {
             case Slot::bass808:
                 target = scaleNearest (midi, key, 6.5f, { 0 });
+                // the root about as far up as down (D# in A: a tritone each way): the one where an 808 sits, near G1
+                // (49 Hz), not one so deep most speakers can't play it
+                if (target > -999)
+                {
+                    const int other = (float) target < midi ? target + 12 : target - 12;
+                    if (std::abs (std::abs ((float) other - midi) - std::abs ((float) target - midi)) <= 1.0f
+                         && std::abs (other - 31) < std::abs (target - 31))
+                        target = other;
+                }
                 break;
             case Slot::kick:
                 target = scaleNearest (midi, key, 2.5f, { 0, 7 });

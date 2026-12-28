@@ -50,6 +50,9 @@ namespace gg
         float pitchGlide = 0;           // semitones the pitch falls over the first ~150 ms (kicks sweep, toms barely move)
         float subShare = 0, lowShare = 0, midShare = 0, highShare = 0;   // energy shares of the hit
         float pitchHz = 0, pitchConf = 0;          // fundamental (kicks, 808s, toms)
+        float nameHz = 0;               // the note its file name gives ("808 10 - D#"), when that's the one to go by: the ear
+                                        // wasn't sure, or the name clearly says another note. Not saved: worked out on loading
+                                        // (findNoteInName), so the library cache and the cloud's list keep their layout.
         int onsets = 1;                 // hits in the file (more than a few = a loop)
         int burstCount = 1;             // separate bursts in the first 60 ms, each after a real gap (claps have 3 or 4)
         float crestDb = 0;              // peak to RMS
@@ -67,12 +70,21 @@ namespace gg
 
         bool isUsable() const noexcept  { return ! hidden && rating >= 0 && catIsKitSound (cat); }
         juce::String fileName() const   { return juce::File (path).getFileNameWithoutExtension(); }
-        float midiPitch() const noexcept;           // fundamental as a (fractional) MIDI note, 0 if none
-        bool hasPitch() const noexcept  { return pitchHz > 0 && pitchConf >= 0.45f; }
+        float noteHz() const noexcept;              // the note it plays: its name's (nameHz), or the one measured when it's sure
+        float midiPitch() const noexcept;           // that note as a (fractional) MIDI note, 0 if none
+        bool hasPitch() const noexcept  { return noteHz() > 0; }
+        bool noteFromName() const noexcept { return nameHz > 0; }
+        void findNoteInName();                      // sets nameHz (kicks, 808s, toms): after measuring, loading or a new type
 
         void write (juce::OutputStream&) const;
         bool read (juce::InputStream&, int version);
     };
+
+    // The note a file's name gives, as a pitch class (0 = C, 3 = D#), or -1: "808 10 - D#", "Kick_F#1", "808 Bb", "Sub (E)",
+    // "808 - A", "Boom Am". `strong`: said with a sharp or flat, a key (m, min, maj) or "key" / "note" before it, so it
+    // beats a note the ear is sure of. A lone letter counts only in brackets, after a dash, after "key" / "note", or (an
+    // 808's, `lastWordToo`) as the name's last word: "Kick A" and "Kick B" are usually takes, not notes.
+    int noteInName (const juce::String& fileName, bool& strong, bool lastWordToo = false);
 
     // Words in a path that mean a genre ("trap", "boom bap", "nashville"...)
     juce::uint32 genreTagsForPath (const juce::String& lowerPath);

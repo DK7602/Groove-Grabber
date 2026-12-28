@@ -107,6 +107,7 @@ namespace gg::cloud
         {
             SoundInfo s;
             if (unzip.isExhausted() || ! s.read (unzip, stream)) return {};
+            s.findNoteInName();              // (a note its name gives: not in the list, worked out here)
             h.sounds.push_back (std::move (s));
         }
         const auto fx = juce::JSON::parse (unzip.readString());

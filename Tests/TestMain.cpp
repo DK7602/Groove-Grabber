@@ -2044,6 +2044,71 @@ namespace
     // that kind of sound to the same analysis that sorted the library, and a kick or 808 at the real one's note
     // "Bass" and "Sub" one-shots: on the 808 pad only when they sound like an 808; a sound its pack calls an 808 first;
     // MANUALLY PICK's list (every sound of the pad's kind, best fit first)
+    void testNoteNames()
+    {
+        section ("Notes in file names (\"808 10 - D#\"): read when the ear isn't sure");
+        struct Case { const char* name; int pc; bool strong; bool lastWord; };
+        const Case cases[] = {
+            { "Cymatics - Signature Series Hip Hop 808 10 - D#", 3, true, true },
+            { "Kick_F#1", 6, true, false },        { "808 Bb", 10, true, true },          { "Sub Boom (E)", 4, false, true },
+            { "808 - A", 9, false, true },         { "Boom Am", 9, true, true },          { "808 Ebm", 3, true, true },
+            { "Deep 808 Key of G", 7, true, true }, { "808 Long G", 7, false, true },     { "Tom - F2", 5, false, false },
+            { "Kick A", -1, false, false },        { "Kick B", -1, false, false },        { "808 Long G", -1, false, false },
+            { "Cymatics Bass", -1, false, true },  { "Snare -3dB", -1, false, false },    { "BD C40", -1, false, false },
+            { "Kit_A01", -1, false, false },       { "I Am 808", -1, false, true },       { "Ebony Kick", -1, false, false },
+            { "808C", -1, false, true },           { "DONK Bass 2", -1, false, true },
+        };
+        int right = 0;
+        juce::String wrong;
+        for (auto& c : cases)
+        {
+            bool strong = false;
+            const int pc = gg::noteInName (c.name, strong, c.lastWord);
+            if (pc == c.pc && (pc < 0 || strong == c.strong)) ++right;
+            else wrong << " \"" << c.name << "\" -> " << pc << (strong ? " strong" : "");
+        }
+        check (right == (int) std::size (cases), "the note in a name: " + juce::String (right) + " of " + juce::String ((int) std::size (cases)) + wrong);
+
+        // an 808 the ear couldn't pin down, its name says D#: tuned to A minor (6 semitones)
+        gg::SoundInfo s;
+        s.path = "/Samples/Drum One Shots/Cymatics - Signature Series Hip Hop 808 10 - D#.wav";
+        s.cat = gg::Cat::bass808;
+        s.pitchHz = 40.0f;
+        s.pitchConf = 0.2f;
+        s.findNoteInName();
+        const int pc = ((int) std::round (s.midiPitch()) % 12 + 12) % 12;
+        const float t = gg::KitGenerator::autoTuneFor (s, gg::Slot::bass808_2, 21);
+        const int lands = (int) std::round (s.midiPitch() + t);
+        check (s.noteFromName() && s.hasPitch() && pc == 3 && std::abs (std::abs (t) - 6.0f) < 0.01f && lands == 33,
+               "an 808 with no clear note, \"- D#\" in its name: D# (" + gg::noteName ((int) std::round (s.midiPitch())) + "), tuned "
+               + juce::String (t, 1) + " st to A minor, up to 55 Hz, not down where speakers can't play it");
+        // the ear sure of the same note: what it measured stands (it's more exact)
+        s.pitchHz = 77.0f;           // (D#2 is 77.8 Hz)
+        s.pitchConf = 0.9f;
+        s.findNoteInName();
+        check (! s.noteFromName() && std::abs (s.noteHz() - 77.0f) < 0.01f, "the ear sure of that note: its measurement is kept");
+        // the ear sure of another note: a name that says a sharp or a flat outright wins, a lone letter doesn't
+        s.pitchHz = 55.0f;
+        s.findNoteInName();
+        check (s.noteFromName() && ((int) std::round (s.midiPitch()) % 12) == 3, "the name says D#, the ear another note: the name wins");
+        s.path = "/Samples/808s/808 Long G.wav";
+        s.findNoteInName();
+        check (! s.noteFromName() && std::abs (s.noteHz() - 55.0f) < 0.01f, "a lone letter doesn't overrule the ear");
+        s.pitchConf = 0.1f;
+        s.findNoteInName();
+        check (s.noteFromName() && ((int) std::round (s.midiPitch()) % 12) == 7, "...but it's used when the ear isn't sure");
+        // a kick called "Kick A" (a take, not a note) stays as it was
+        s.path = "/Samples/Kicks/Kick A.wav";
+        s.cat = gg::Cat::kick;
+        s.findNoteInName();
+        check (! s.noteFromName() && ! s.hasPitch(), "\"Kick A\" isn't a note");
+        // snares and hats never take a note from their name
+        s.path = "/Samples/Snares/Snare - C#.wav";
+        s.cat = gg::Cat::snare;
+        s.findNoteInName();
+        check (! s.noteFromName(), "only kicks, 808s and toms take a note from their name");
+    }
+
     void testBassAndPick (gg::SoundListPtr sounds)
     {
         section ("808s called bass, and MANUALLY PICK");
@@ -3035,6 +3100,7 @@ int main (int argc, char** argv)
     testPlayer (sounds);
     testStandIns (sounds);
     testBassAndPick (sounds);
+    testNoteNames();
     testCloud (sounds);
     testHarvest();
     testSongAnalysis();

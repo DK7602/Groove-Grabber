@@ -56,6 +56,8 @@ namespace ggui
         WaveView wave;
         float flashLevel = 0;
         bool dropHover = false, dragStarted = false;
+        juce::String playsKey, plays;           // the note the pad plays now ("A0"), for its path and tuning
+        const juce::String baseTip;
     };
 
     //==============================================================================
