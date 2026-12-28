@@ -27,7 +27,7 @@ namespace ggui
         void showCodeForTests (bool b)            { codeShown = b; refresh(); }
         void typeCodeForTests()                   { typingCode = true; refresh(); }
         juce::String statusLine() const;
-        juce::String syncNowForTests()            { syncBtn.triggerClick(); return message; }
+        juce::String syncNowForTests()            { syncBtn.onClick(); return message; }
         void tickForTests()                       { timerCallback(); }
         juce::String messageForTests() const      { return message; }
         static juce::String problemText (const juce::String& error);
