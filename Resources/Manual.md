@@ -483,7 +483,7 @@ Make beats on your laptop with the kits you'd build at home. The cloud keeps you
 2. Click **SHOW MY CODE** and write the code down. Keep it to yourself: it works like a password.
 3. On your **laptop**, click the cloud, then **THIS IS MY LAPTOP: I HAVE A CODE**, type the code and click **JOIN**.
 
-That's it. Your other Grabber Audio apps (Song Savant...) use the same code on that computer, so you only type it once.
+That's it. Your other Grabber Audio apps (Song Savant...) use the same code on that computer, so you only type it once. The kits and My Grooves you saved before turning the cloud on go up as soon as it starts.
 
 **Every day**
 
@@ -491,7 +491,8 @@ That's it. Your other Grabber Audio apps (Song Savant...) use the same code on t
 - **On the laptop, GENERATE KITS picks from your home computer's sounds**, the same way it would at home. A kit made this way says "picked away from home" in MY KITS and in its Kit Info.
 - **What you hear on the laptop:** a sound that's on the laptop too (or on your sample drive, plugged in) plays as itself. A sound that's only at home plays a **stand-in**, a sound made to match what was measured (a kick on its note, a snare as bright and as long), so you can still write the beat. A kit with stand-ins is marked **SKETCH** in MY KITS. Back home, the same kit plays your real samples.
 - **TAKE ON TRIP** (MY KITS, on your home computer): puts a saved kit's real sounds in the cloud (each up to 8 seconds), so the laptop plays them exactly, without the drive. The kit shows **ON THE TRIP** and **PACKED**; click again to take them off. Change the kit's sounds and they're packed again.
-- **No internet?** Everything keeps working. Changes wait on the computer and go up when it's back online. **SYNC NOW** (in the cloud panel) checks straight away.
+- **No internet?** Everything keeps working. Changes wait on the computer and go up when it's back online. **SYNC NOW** (in the cloud panel) checks straight away and then says how it went: "Synced just now" with how many kits and My Grooves are in the cloud and on this computer, or what's wrong in plain words (no internet, a code the cloud doesn't know, the cloud full...). The panel always shows those counts, so you can see at a glance whether both computers have everything.
+- **The code doesn't match?** If the panel says the cloud doesn't know this computer's code, click SHOW MY CODE on both computers and compare. If they differ, TURN OFF HERE on the laptop and join again with the home computer's code.
 - **A kit or groove changed on both computers** before they caught up: the cloud in the header turns amber and the cloud panel asks which one you want. **KEEP THIS COMPUTER'S**, **KEEP THE OTHER ONE**, or **KEEP BOTH** (yours becomes "Name (this computer's name)"). Nothing is lost: the one you don't keep is backed up (kits in Kit Backups, grooves in My Grooves' BACKUPS...).
 - Before the cloud brings a newer copy of a kit or a groove, the old one is backed up the same way.
 

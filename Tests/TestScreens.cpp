@@ -820,6 +820,20 @@ int runScreenshots (const juce::File& outDir)
         panel.show();
         pump (200);
         save (*ed, outDir.getChildFile ("cloud-laptop.png"));
+        {
+            // SYNC NOW says how it went (1.0.42: it said "Syncing..." for good): offline here, so it says it couldn't
+            const auto said = panel.syncNowForTests();
+            proc.cloud->sync.syncNow();                   // (no cloud at 127.0.0.1:9: it fails at once)
+            pump (6600);                                  // (the panel looks each second, and waits 6 for a late answer)
+            const auto after = panel.messageForTests();
+            save (*ed, outDir.getChildFile ("cloud-sync-failed.png"));
+            const bool syncOk = said == "Syncing..." && after.startsWith ("Couldn't sync: Couldn't reach the cloud")
+                             && ! panel.statusLine().contains ("first time")
+                             && ggui::CloudPanel::problemText ("unknown-code").contains ("SHOW MY CODE")
+                             && panel.infoLines().joinIntoString ("\n").contains ("Kits: ");
+            std::cout << (syncOk ? "  ok: " : "  FAIL: ") << "SYNC NOW ends by saying what happened (" << after << ")" << std::endl;
+            if (! syncOk) { std::cout << panel.statusLine() << "\n" << panel.infoLines().joinIntoString ("\n") << std::endl; ++failures; }
+        }
         panel.setVisible (false);
         ed.reset();
 

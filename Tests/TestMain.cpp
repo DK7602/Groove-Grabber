@@ -2575,6 +2575,37 @@ namespace
             link->turnOff();
             check (! cl::Link::isOn() && ! proc.pickingFromHome(), "TURN OFF HERE: back to this computer's own library");
         }
+
+        // ---- kits and My Grooves saved before the cloud was on go up as soon as it starts, not only after the next save
+        // (1.0.42: the home computer turned on with an empty cloud sent nothing, so the laptop found nothing)
+        {
+            gg::KitOptions o;
+            o.genre = gg::Genre::rock;
+            o.character = gg::genreCenter (o.genre);
+            auto kit = gg::KitGenerator (sounds, o).generateAll (5)[0];
+            kit.name = "Saved Before";
+            const auto kitFile = gg::kitstore::save (kit);
+            const auto gid = mg::save (gg::grooveFor ("boombap1"), "Saved Before Groove", gg::Genre::boomBap, "hiphop.boombap");
+            auto on = ga::loadSettings();
+            on.code = ga::newSyncCode();
+            on.serverUrl = "http://127.0.0.1:9";
+            on.role = ga::Role::home;
+            on.deviceName = "Home PC";
+            ga::saveSettings (on);
+            cl::Link link;
+            link.start();
+            const auto until = juce::Time::getMillisecondCounter() + 5000;
+            while (juce::Time::getMillisecondCounter() < until && ! (link.sync.item ("gg.kit", kit.id) && link.sync.item ("gg.groove", gid) && link.lastError().isNotEmpty()))
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            const auto k = link.sync.item ("gg.kit", kit.id);
+            const auto g = link.sync.item ("gg.groove", gid);
+            check (k && k->data == kitFile.loadFileAsString() && g && g->data == mg::fileText (gid),
+                   "a kit and a My Groove saved before the cloud was on go up as soon as it starts");
+            check (link.lastSynced() <= 0 && link.lastError().isNotEmpty(), "offline, the sync says so (" + link.lastError() + "), it doesn't just wait");
+            link.turnOff();
+            gg::kitstore::remove (kitFile);
+            mg::remove (gid);
+        }
         ga::setVolumesForTests (nullptr);
         ga::setHomeForTests ({});
         gg::drives::forget();
