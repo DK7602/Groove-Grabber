@@ -234,6 +234,9 @@ namespace gg::cloud
         if (isAway()) fetchPacked();              // (only what's here already: downloading waits for the sync thread)
         sync.startBackground();
         sync.syncSoon();
+        // kits and My Grooves saved before the cloud was on go up now, not only after the next save
+        juce::WeakReference<Link> self (this);
+        juce::MessageManager::callAsync ([self] { if (auto* l = self.get()) l->keepInStep(); });
     }
 
     juce::String Link::computerName (const juce::String& deviceId) const

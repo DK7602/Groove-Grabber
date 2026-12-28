@@ -1,4 +1,6 @@
 #include "CloudPanel.h"
+#include "../core/MyGrooves.h"
+#include <set>
 
 namespace ggui
 {
@@ -37,7 +39,13 @@ namespace ggui
         laptopBtn.onClick = [this] { typingCode = true; message.clear(); refresh(); codeBox.grabKeyboardFocus(); };
         joinBtn.onClick = [this] { startJoin(); };
         codeBtn.onClick = [this] { codeShown = ! codeShown; refresh(); };
-        syncBtn.onClick = [this] { link.syncNow(); message = "Syncing..."; refresh(); };
+        syncBtn.onClick = [this]
+        {
+            syncAskedAt = juce::Time::currentTimeMillis();
+            link.syncNow();
+            message = "Syncing...";
+            refresh();
+        };
         roleBtn.onClick = [this]
         {
             link.setRole (gg::cloud::Link::isHome() ? ga::Role::away : ga::Role::home);
@@ -93,7 +101,9 @@ namespace ggui
     void CloudPanel::show()
     {
         message.clear();
+        syncAskedAt = 0;
         typingCode = offArmed = codeShown = false;      // (the code works like a password: shown only when asked)
+        updateCounts();
         codeBox.setColour (juce::TextEditor::backgroundColourId, pal().sunken);
         setVisible (true);
         toFront (true);
@@ -175,20 +185,78 @@ namespace ggui
         });
     }
 
+    // What a sync problem means, in plain words
+    juce::String CloudPanel::problemText (const juce::String& err)
+    {
+        if (err == "offline" || err == "server-error") return "Couldn't reach the cloud (no internet?). It keeps trying by itself.";
+        if (err == "unknown-code")
+            return "The cloud doesn't know this computer's code. Compare it with your home computer's (SHOW MY CODE on both): "
+                   "if they differ, TURN OFF HERE and join again with the home computer's code.";
+        if (err == "bad-code") return "This computer's code isn't a whole code. TURN OFF HERE and join again with your home computer's code.";
+        if (err == "busy") return "Another Groove Grabber on this computer (in your DAW, or the app) is syncing: this one tries again in a moment.";
+        if (err == "cloud-full") return "Your cloud is full (8 GB). Nothing new goes up until there's room.";
+        if (err.startsWith ("The cloud refused")) return err;
+        return "The cloud's answer wasn't what Groove Grabber expected (" + err + "). It tries again every few minutes.";
+    }
+
     juce::String CloudPanel::statusLine() const
     {
         if (! gg::cloud::Link::isOn()) return "Off";
-        const auto err = link.lastError();
+        auto err = link.lastError();
+        if (err == "off") err.clear();
         const int waiting = link.waiting();
+        const bool neverSynced = link.lastSynced() <= 0;
         if (err == "offline" || err == "server-error")
             return waiting > 0 ? "No internet right now: " + juce::String (waiting) + (waiting == 1 ? " change waits" : " changes wait") + " to go up (it catches up by itself)"
                                : "No internet right now: it catches up by itself";
-        if (err.startsWith ("The cloud refused")) return err;
-        if (err == "cloud-full") return "Your cloud is full (8 GB). Nothing new goes up until there's room.";
+        if (err.startsWith ("The cloud refused") || err == "cloud-full" || (err.isNotEmpty() && neverSynced)) return problemText (err);
         if (link.isPacking()) return "Packing a kit's sounds for the trip...";
         if (waiting > 0) return juce::String (waiting) + (waiting == 1 ? " change" : " changes") + " going up...";
-        if (link.lastSynced() <= 0) return "Syncing for the first time...";
+        if (neverSynced) return "Syncing for the first time...";
         return "Up to date (synced " + ago (link.lastSynced()) + ")";
+    }
+
+    void CloudPanel::updateCounts()
+    {
+        if (! gg::cloud::Link::isOn()) { counts.clear(); return; }
+        auto inCloud = [this] (const char* kind)
+        {
+            int n = 0;
+            for (auto& item : link.sync.items (kind)) if (! item.deleted) ++n;
+            return n;
+        };
+        std::set<juce::String> kitIds;
+        for (auto& [file, kit] : gg::kitstore::listSaved()) kitIds.insert (kit.id);
+        const int grooves = (int) gg::mygrooves::list().size();
+        counts = "Kits: " + juce::String (inCloud (gg::cloud::kitKind)) + " in the cloud, " + juce::String ((int) kitIds.size())
+               + " here. My Grooves: " + juce::String (inCloud (gg::cloud::grooveKind)) + " in the cloud, " + juce::String (grooves) + " here.";
+    }
+
+    void CloudPanel::timerCallback()
+    {
+        if (! isVisible()) return;
+        if (syncAskedAt > 0)
+        {
+            const auto now = juce::Time::currentTimeMillis();
+            const auto err = link.lastError();
+            if (link.lastSynced() >= syncAskedAt)
+            {
+                updateCounts();
+                message = "Synced just now. " + counts;
+                syncAskedAt = 0;
+            }
+            else if (now - syncAskedAt > 6000 && err.isNotEmpty() && err != "off")
+            {
+                message = "Couldn't sync: " + problemText (err);
+                syncAskedAt = 0;
+            }
+            else if (now - syncAskedAt > 90000)
+            {
+                message = "No answer from the cloud yet. It keeps trying by itself; check the internet connection.";
+                syncAskedAt = 0;
+            }
+        }
+        refresh();
     }
 
     juce::String CloudPanel::offText() const
@@ -210,6 +278,7 @@ namespace ggui
         lines.add ("This computer: " + s.deviceName + (s.role == ga::Role::home ? ", your home computer (with your samples)"
                                                                                   : ", your laptop (away from home)"));
         lines.add (statusLine());
+        if (counts.isNotEmpty()) lines.add (counts);
         if (s.role == ga::Role::home)
         {
             if (auto item = link.sync.item (gg::cloud::libraryKind, "home"))

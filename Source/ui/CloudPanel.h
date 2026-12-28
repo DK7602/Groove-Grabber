@@ -27,6 +27,10 @@ namespace ggui
         void showCodeForTests (bool b)            { codeShown = b; refresh(); }
         void typeCodeForTests()                   { typingCode = true; refresh(); }
         juce::String statusLine() const;
+        juce::String syncNowForTests()            { syncBtn.triggerClick(); return message; }
+        void tickForTests()                       { timerCallback(); }
+        juce::String messageForTests() const      { return message; }
+        static juce::String problemText (const juce::String& error);
         juce::StringArray infoLines() const;
         juce::Rectangle<int> tutorialArea (const juce::String& what) const;
 
@@ -41,6 +45,8 @@ namespace ggui
         juce::Rectangle<int> card, textArea, codeArea, clashArea;
         bool typingCode = false, codeShown = false, busy = false, offArmed = false;
         juce::String message;                       // what just happened ("Couldn't reach the cloud...")
+        juce::int64 syncAskedAt = 0;                // SYNC NOW was clicked then (ms): the message says how it went
+        juce::String counts;                        // "Kits: 12 in the cloud, 12 here. My Grooves: ..." (worked out now and then)
         std::vector<gg::cloud::Link::Clash> clashList;
 
         void refresh();
@@ -48,9 +54,10 @@ namespace ggui
         void startHome();
         void startJoin();
         void changed()                             { if (onChanged) onChanged(); }
-        void cloudChanged() override               { refresh(); }
+        void cloudChanged() override               { updateCounts(); refresh(); }
         void homeLibraryChanged() override         { refresh(); }
-        void timerCallback() override              { if (isVisible()) refresh(); }
+        void timerCallback() override;
+        void updateCounts();
         juce::String offText() const;
     };
 }

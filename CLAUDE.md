@@ -53,6 +53,7 @@ code is a copy of Grabber-Audio-Cloud's `client/grabber_cloud` in `ThirdParty/gr
   the same kind as the real one, and kicks / 808s on its note; `GGTests --engine --standins` runs just that). The entry
   says how it's heard (`Heard`) and goes when the real file is back; the pad render key adds "|away". `Link::heardAs`
   and `standIns (kit)` are quick (nothing is made) for MY KITS' "sketch kit" and Kit Info.
+- 1.0.42 (the owner's first real test: nothing saved showed up on the laptop, SYNC NOW said "Syncing..." for good): `Link::start` runs `keepInStep` (callAsync), so kits and My Grooves saved before the cloud was on go up at once (`keepInStep` used to run only after a pull brought something, or a save). The panel: SYNC NOW keeps `syncAskedAt` and `timerCallback` ends the message ("Synced just now" + the counts line, "Couldn't sync: " + `problemText` after 6 s with an error, or "No answer..." after 90 s); `statusLine` shows a real problem instead of "Syncing for the first time..."; `updateCounts` ("Kits: N in the cloud, M here. My Grooves: ..."). The same as Song Savant 1.24.1.
 - The CLOUD panel (1.0.40, `Source/ui/CloudPanel.*`, the header's cloud button: lit when on, amber while a clash waits):
   Song Savant's words and buttons (turn on as home / I HAVE A CODE, status, SHOW MY CODE (hidden each time it opens),
   the clash box, SYNC NOW, MAKE THIS MY LAPTOP / HOME COMPUTER, TURN OFF HERE twice). MY KITS: TAKE ON TRIP / ON THE TRIP
