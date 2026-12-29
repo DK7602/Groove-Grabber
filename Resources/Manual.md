@@ -58,7 +58,7 @@ Everything sits on five pages under one header bar. Hover over almost anything t
 | --- | --- |
 | Logo | Click to switch between the dark and light look |
 | BUILD / SAUCE / FX / MY KITS / LIBRARY | The five pages |
-| KEY | The song's key. The kick, 808 and toms are tuned to it. Minor keys are listed first. |
+| KEY | The song's key. The kick, 808 and toms are tuned to it. Minor keys are listed first, then major. A black key shows both its names, sharp and flat (C#/Db Minor, A#/Bb Major), so pick it whichever way you know it. You can also type the key in your description either way ("in Eb minor", "Bbm", "key of F#"). |
 | BPM | The song's tempo. Drag up or down, scroll, or double-click to type. |
 | IMPORT SONG | Brings in your song: its key and tempo from a bounce or a MIDI file from your DAW (and the MIDI file's drums), everything from a Song Savant song, a Key Compass song, or (in a DAW) your project's tempo. Drop a file on it too. See IMPORT SONG: bring in your song. |
 | Cloud | Working away from home: your kits and grooves on your laptop too (lit when it's on, amber when it needs you to choose). See Working away from home. |

@@ -692,9 +692,16 @@ int runScreenshots (const juce::File& outDir)
             ed->getExporter().setVisible (false);
             ed->setSize (1180, 760);
             ed->showTab (0);
+            const int keyWas = proc.options.key;
+            proc.setKey (13);                       // (C# minor: the KEY box shows its flat too, even in a narrow window)
             ed->refreshAll();
             pump (300);
             save (*ed, outDir.getChildFile ("build-small.png"));
+            const auto keyText = ed->getHeader().getKeyText();
+            std::cout << (keyText == "C#/Db Minor" ? "  ok: " : "  FAIL: ") << "the KEY box shows a black key's sharp and flat (" << keyText << ")" << std::endl;
+            if (keyText != "C#/Db Minor") ++failures;
+            proc.setKey (keyWas);
+            ed->refreshAll();
         }
         ed.reset();
         pump (100);

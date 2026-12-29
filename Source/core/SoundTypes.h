@@ -119,7 +119,7 @@ namespace gg
 
     //==============================================================================
     // Musical keys: 0..11 = C..B major, 12..23 = C..B minor, -1 = none
-    juce::String keyName (int key);                    // "A Minor", "F# Major"
+    juce::String keyName (int key);                    // "A Minor", "F#/Gb Major"
     juce::String keyShortName (int key);               // "Am", "F#"
     juce::String noteName (int midiNote);              // "C1", "A#2"
     juce::String pitchClassName (int pc);

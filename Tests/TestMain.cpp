@@ -188,6 +188,16 @@ namespace
         check (gg::parseKey ("F#") == 6, "parseKey F#");
         check (gg::parseKey ("Bbm") == 22, "parseKey Bbm");
         check (gg::parseKey ("Eb major") == 3, "parseKey Eb major");
+        check (gg::keyName (13) == "C#/Db Minor" && gg::keyName (10) == "A#/Bb Major" && gg::keyName (21) == "A Minor",
+               "the KEY list names a black key by its sharp and its flat (C#/Db Minor)");
+        bool roundTrip = true;
+        juce::String missed;
+        for (int k = 0; k < 24; ++k)
+            if (gg::parseKey (gg::keyName (k)) != k) { roundTrip = false; missed << " " << gg::keyName (k); }
+        check (roundTrip, "every key's name reads back as that key" + missed);
+        check (gg::parseKey ("Db minor") == 13 && gg::parseKey ("Gb") == 6 && gg::parseKey ("Ebm") == 15 && gg::parseKey ("Ab major") == 8,
+               "flats typed or picked: Db minor, Gb, Ebm, Ab major");
+        check (gg::parseDescription ("dark trap in C#/Db minor, 140 bpm").key == 13, "a description with \"C#/Db minor\" in it");
 
         auto p = gg::parseDescription ("Dark 90s boom bap, punchy but warm, vinyl vibe, 88 BPM in A minor");
         check (p.hasGenre && p.genre == gg::Genre::boomBap, "boom bap genre");

@@ -39,6 +39,7 @@ namespace ggui
         const juce::TextButton& getTabButton (int page) const   { return *tabs[page]; }   // (for the tests)
         juce::Rectangle<int> getLogoArea() const noexcept        { return logoArea; }
         int getControlsLeft() const noexcept                     { return keyLabel.getX(); }   // where KEY starts
+        juce::String getKeyText() const                          { return key.getText(); }     // (for the tests)
         void paint (juce::Graphics&) override;
         void resized() override;
         void mouseUp (const juce::MouseEvent&) override;
