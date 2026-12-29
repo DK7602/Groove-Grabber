@@ -85,7 +85,11 @@ namespace ggui
 
         key.addItem ("No key", 1);
         for (int k = 0; k < 24; ++k)
-            key.addItem (gg::keyName (k < 12 ? k + 12 : k - 12), k + 2);   // minor keys first (more common in these genres)
+        {
+            if (k == 0) key.addSectionHeading ("Minor keys");                // (first: more common in these genres)
+            if (k == 12) key.addSectionHeading ("Major keys");
+            key.addItem (gg::keyName (k < 12 ? k + 12 : k - 12), k + 2);   // black keys by both names: "C#/Db Minor"
+        }
         key.onChange = [this]
         {
             const int id = key.getSelectedId();

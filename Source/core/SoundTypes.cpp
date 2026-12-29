@@ -438,8 +438,10 @@ namespace gg
 
     juce::String keyName (int key)
     {
+        // a black key by both its names, sharp and flat ("C#/Db Minor", "A#/Bb Major"): musicians use either
         if (key < 0 || key > 23) return "No key";
-        return pitchClassName (key % 12) + (key >= 12 ? " Minor" : " Major");
+        static const char* names[12] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+        return juce::String (names[key % 12]) + (key >= 12 ? " Minor" : " Major");
     }
 
     juce::String keyShortName (int key)
@@ -473,6 +475,12 @@ namespace gg
         else if (rest.startsWithIgnoreCase ("flat"))                                         { pc -= 1; rest = rest.substring (4); }
         else if (rest.startsWith ("bm"))                                                     { pc -= 1; rest = rest.substring (1); }
 
+        // "C#/Db Minor" (the KEY list's names): the second name is the same key
+        if (rest.startsWith ("/") && rest.length() > 1 && juce::String ("ABCDEFGabcdefg").containsChar (rest[1]))
+        {
+            rest = rest.substring (2);
+            if (rest.startsWith ("#") || rest.startsWith ("b")) rest = rest.substring (1);     // (its sharp or flat: "Db", "Bbm")
+        }
         pc = (pc + 12) % 12;
         rest = rest.trim().toLowerCase();
 
