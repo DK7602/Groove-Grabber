@@ -513,7 +513,7 @@ If your samples are on a portable drive (an SD card or a USB drive), Groove Grab
 
 Song Savant suggests the sounds for a whole song from the instruments you own. On its drum card, **SEND TO GROOVE GRABBER** passes the song over: its description, genre, style, decade, key and tempo (and the sections of its arrangement).
 
-- If Groove Grabber is open, the BUILD page shows **Song Savant sent "..."** under your description for a day, with **USE IT AND BUILD**. Click it and Groove Grabber sets everything and builds four kits for the song, tuned to its key. The **X** next to it hides it.
+- If Groove Grabber is open, the BUILD page shows **Song Savant sent "..."** under your description for a day, with **USE IT AND BUILD**. Click it and Groove Grabber sets everything and builds four kits for the song, tuned to its key. The **X** next to it hides it. If you change the song in Song Savant and send it again, the newer send takes the place of the one shown, so its tempo and key are the ones used.
 - Every song Song Savant sent is also in the **IMPORT SONG** menu, under FROM SONG SAVANT. Picking one does the same.
 - Click **SAVE KIT** on the kit you like. If Song Savant is open, that kit lands on its drum card by itself within a few seconds, locked, and Song Savant's starter drum parts and arrangement use it (Song Savant 0.10.1 or newer). Every other kit you save shows up among Song Savant's drum choices.
 - In your DAW, put Groove Grabber on an instrument track, open **MY KITS** and **LOAD** the kit, then drag Song Savant's drum part onto that track: it plays Groove Grabber's pads, and in 808 styles the 808 plays with the kick.

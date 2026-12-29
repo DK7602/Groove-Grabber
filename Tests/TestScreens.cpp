@@ -980,6 +980,38 @@ int runScreenshots (const juce::File& outDir)
             ggui::SongPanel panel (p);
             panel.setSize (420, 900);
             expect (panel.isOfferingSongSavant(), "the build page offers a song Song Savant just sent (IMPORT SONG's strip)");
+
+            // sent again with a new key and tempo while the first send is still offered: the new one takes its place
+            auto sendAgain = [&] (int key, double bpm, int secondsLater)
+            {
+                o->setProperty ("key", key);
+                o->setProperty ("bpm", bpm);
+                o->setProperty ("sent", (juce::Time::getCurrentTime() + juce::RelativeTime::seconds (secondsLater)).toISO8601 (true));
+                f.replaceWithText (juce::JSON::toString (juce::var (o.get())));
+                panel.checkSongSavant();
+            };
+            sendAgain (17, 142, 2);
+            const auto& resent = p.getOfferedImport();
+            expect (resent.has_value() && resent->songSavant && resent->key == 17 && std::abs (resent->bpm - 142) < 0.1,
+                    "a song sent again (F Minor, 142 BPM) takes the place of the first send");
+            sendAgain (21, 92, 4);
+            expect (p.getOfferedImport().has_value() && p.getOfferedImport()->key == 21, "and again (back to A Minor, 92 BPM)");
+            {
+                // a song file the user picked is left alone when Song Savant sends one
+                gg::ImportedSong picked;
+                picked.ok = true;
+                picked.from = gg::ImportedSong::From::midi;
+                picked.name = "Picked By Hand";
+                picked.key = 0;
+                picked.bpm = 100;
+                const auto keep = *p.getOfferedImport();
+                p.offerImport (picked);
+                sendAgain (21, 92, 6);
+                expect (p.getOfferedImport().has_value() && ! p.getOfferedImport()->songSavant && p.getOfferedImport()->name == "Picked By Hand",
+                        "a song file picked by hand stays offered when Song Savant sends one");
+                p.offerImport (keep);
+                panel.checkSongSavant();       // (and the latest send takes its place again)
+            }
             panel.clickUseImport (false);      // USE IT AND BUILD
             expect (p.options.genre == gg::Genre::country && p.options.style().id == "country.modern", "Song Savant's genre and style: " + p.options.style().id);
             expect (p.options.key == 21 && std::abs (p.options.bpm - 92) < 0.1, "Song Savant's key and tempo");

@@ -118,11 +118,15 @@ namespace ggui
 
     void SongPanel::checkSongSavant()
     {
-        // a song Song Savant sent in the last day, not used or turned down yet: offered (unless another import is)
+        // a song Song Savant sent in the last day, not used or turned down yet: offered (unless another import is).
+        // Sent again (a new tempo or key, the same song or another), it takes the place of the one offered, so
+        // USE IT sets what was sent last (1.0.45: the owner's resend kept the first send's tempo and key).
         auto s = gg::newestSongSavantSong (gg::paths::songSavantSongs());
         const auto seen = juce::Time::fromISO8601 (proc.getSettings().get ("songSavantSeen"));
         const bool fresh = s.has_value() && s->sent > seen && (juce::Time::getCurrentTime() - s->sent).inHours() < 24.0;
-        if (fresh && ! proc.getOfferedImport().has_value() && ! proc.isImporting())
+        const auto& offered = proc.getOfferedImport();
+        const bool newerSend = fresh && offered.has_value() && offered->songSavant.has_value() && s->sent > offered->songSavant->sent;
+        if (fresh && ! proc.isImporting() && (! offered.has_value() || newerSend))
             proc.offerImport (gg::songFromSongSavant (*s));
         updateImportStrip();
     }
