@@ -270,6 +270,14 @@ int runScreenshots (const juce::File& outDir)
                     if (! ok) ++failures;
                 };
                 auto& grid = sauce.getGrid();
+                // (on a pattern with a kick, a snare and closed hats; the one shown goes back after)
+                const auto shownBefore = sauce.getGrooveId();
+                for (auto& gv : gg::allGrooves())
+                {
+                    auto has = [&gv] (gg::Slot s) { return std::any_of (gv.hits.begin(), gv.hits.end(), [s] (const gg::GrooveHit& h) { return h.slot == s; }); };
+                    if (has (gg::Slot::kick) && has (gg::Slot::snare) && has (gg::Slot::closedHat)) { sauce.openGroove (gv.id); break; }
+                }
+                pump (200);
                 int kickLane = -1, snareLane = -1, hatLane = -1;
                 for (int i = 0; i < grid.numLanes(); ++i)
                 {
@@ -313,6 +321,8 @@ int runScreenshots (const juce::File& outDir)
                     expectLit (grid.getPicked() == std::vector<gg::Slot> { gg::Slot::closedHat }, "Shift-click a lit name again: it goes off");
                     grid.clearPicks();
                 }
+                sauce.openGroove (shownBefore);
+                pump (200);
             }
             // edit the pattern on the grid: BUILD's preview groove changes with it
             const auto id = sauce.getGrooveId();
