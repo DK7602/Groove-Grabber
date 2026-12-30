@@ -44,6 +44,15 @@ namespace ggui
         std::function<void (int bars)> onBars;                         // - / + beside "2 BARS": the length wanted
         std::function<void (gg::Slot)> onLaneMenu;                     // a drum's name right-clicked
         std::function<juce::String (gg::Slot)> laneHint;               // over the note name: "plays FX 2", "no sound"
+        // 1.0.46 (the owner's idea): drag a drum's name into the DAW for just that drum's MIDI. Shift-click (or Ctrl /
+        // Cmd-click) names to light them up; dragging a lit name drags all the lit ones. The page writes and drags the
+        // file (from inside the mouse drag, as a DAW needs); laneDragFinished when the drop is over.
+        std::function<void (std::vector<gg::Slot>)> onDragLanes;
+        void laneDragFinished();
+        void togglePick (int lane);                                    // Shift-click a name (the mouse, and the tests)
+        void clearPicks()                                              { if (! picked.empty()) { picked.clear(); repaint(); } }
+        const std::vector<gg::Slot>& getPicked() const noexcept        { return picked; }
+        std::vector<gg::Slot> lanesToDrag (int lane) const;            // a lit name: every lit drum (in row order); else just it
         void resized() override;
         void clickTimeline (int step);                                 // (the mouse, and the tests)
         juce::String getTooltip() override;
@@ -67,6 +76,9 @@ namespace ggui
         bool painting = false, paintAdd = true;
         int paintLane = -1, lastStep = -1, hoverLane = -1, hoverStep = -1, hoverLabel = -1, pressedLabel = -1;
         int seekStep = -1, hoverTimeline = -1;            // dragging along the timeline / the step under the mouse there
+        std::vector<gg::Slot> picked;                      // the lit names (Shift-click), by drum so they outlast edits
+        bool laneDragging = false;                         // a name's MIDI is being dragged out
+        int labelAt (juce::Point<float>) const;            // the row whose name is there, or -1
         IconButton fewerBars { "one bar less", Icon::minus }, moreBars { "one bar more", Icon::plus };
     };
 
@@ -130,6 +142,8 @@ namespace ggui
         void finishNaming (bool save, const juce::String& name = {}, bool replaceOnBuild = false);
         int getDocHeight() const noexcept             { return doc.getHeight(); }
         juce::Rectangle<int> getDragArea() const noexcept   { return dragArea; }   // DRAG MIDI (the tutorial)
+        // the MIDI file a drag writes: the whole pattern, or only these drums (a name dragged, or the lit ones)
+        juce::File writeMidi (const std::vector<gg::Slot>& only = {}) const;
 
     private:
         void timerCallback() override;
@@ -154,7 +168,6 @@ namespace ggui
         void stopPreview();
         double previewTempo() const;                 // what the pattern plays and exports at
         std::shared_ptr<const gg::Groove> currentGroove() const;
-        juce::File writeMidi() const;
         juce::String dawNoteName (int note) const;
 
         GrooveGrabberProcessor& proc;

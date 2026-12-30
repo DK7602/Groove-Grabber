@@ -262,6 +262,58 @@ int runScreenshots (const juce::File& outDir)
                 std::cout << (heard ? "  ok: " : "  FAIL: ") << "tapping a drum's name on SAUCE plays it" << std::endl;
                 if (! heard) ++failures;
             }
+            {
+                // 1.0.46: drag a drum's name for just its MIDI; Shift-click names to light several, drag one for all of theirs
+                auto expectLit = [&failures] (bool ok, const juce::String& what)
+                {
+                    std::cout << (ok ? "  ok: " : "  FAIL: ") << what << std::endl;
+                    if (! ok) ++failures;
+                };
+                auto& grid = sauce.getGrid();
+                int kickLane = -1, snareLane = -1, hatLane = -1;
+                for (int i = 0; i < grid.numLanes(); ++i)
+                {
+                    const auto s = grid.lanesToDrag (i).front();
+                    if (s == gg::Slot::kick) kickLane = i;
+                    if (s == gg::Slot::snare) snareLane = i;
+                    if (s == gg::Slot::closedHat) hatLane = i;
+                }
+                expectLit (kickLane >= 0 && snareLane >= 0 && hatLane >= 0, "SAUCE's rows have the kick, snare and closed hat");
+                if (kickLane >= 0 && snareLane >= 0 && hatLane >= 0)
+                {
+                    grid.togglePick (hatLane);
+                    grid.togglePick (snareLane);
+                    const auto lit = grid.lanesToDrag (snareLane);
+                    expectLit (lit.size() == 2 && lit[0] == (snareLane < hatLane ? gg::Slot::snare : gg::Slot::closedHat),
+                               "dragging a lit name drags every lit drum, in row order");
+                    expectLit (grid.lanesToDrag (kickLane) == std::vector<gg::Slot> { gg::Slot::kick }, "dragging a name that isn't lit drags just it");
+                    pump (100);
+                    save (*ed, outDir.getChildFile ("sauce-lit.png"));
+
+                    auto readBack = [] (const juce::File& f)
+                    {
+                        juce::MemoryBlock mb;
+                        f.loadFileAsData (mb);
+                        return gg::grooveFromMidi (mb, f.getFileName()).groove;
+                    };
+                    const auto kickFile = sauce.writeMidi ({ gg::Slot::kick });
+                    const auto kickOnly = readBack (kickFile);
+                    const bool allKicks = ! kickOnly.hits.empty()
+                        && std::all_of (kickOnly.hits.begin(), kickOnly.hits.end(), [] (const gg::GrooveHit& h) { return h.slot == gg::Slot::kick; });
+                    expectLit (allKicks && kickFile.getFileName().contains ("Kick"), "the kick's MIDI has only kicks: " + kickFile.getFileName());
+                    const auto litFile = sauce.writeMidi (lit);
+                    const auto litOnly = readBack (litFile);
+                    const bool onlyLit = ! litOnly.hits.empty()
+                        && std::all_of (litOnly.hits.begin(), litOnly.hits.end(), [] (const gg::GrooveHit& h) { return h.slot == gg::Slot::snare || h.slot == gg::Slot::closedHat; })
+                        && std::any_of (litOnly.hits.begin(), litOnly.hits.end(), [] (const gg::GrooveHit& h) { return h.slot == gg::Slot::snare; });
+                    expectLit (onlyLit && litFile.getFileName().contains (" + "), "the lit drums' MIDI has just them: " + litFile.getFileName());
+                    const auto whole = readBack (sauce.writeMidi());
+                    expectLit (whole.hits.size() > kickOnly.hits.size() + litOnly.hits.size() - 1, "DRAG MIDI still drags the whole pattern");
+                    grid.togglePick (snareLane);
+                    expectLit (grid.getPicked() == std::vector<gg::Slot> { gg::Slot::closedHat }, "Shift-click a lit name again: it goes off");
+                    grid.clearPicks();
+                }
+            }
             // edit the pattern on the grid: BUILD's preview groove changes with it
             const auto id = sauce.getGrooveId();
             const auto before = proc.getGroove (id)->hits.size();

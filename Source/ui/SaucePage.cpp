@@ -35,6 +35,10 @@ namespace ggui
         int step = 0;
         if (timelineAt (getMouseXYRelative().toFloat(), step))
             return "Click the count to move the playhead there and play from there. Drag along it to scrub. Play and Space start from here too.";
+        if (labelAt (getMouseXYRelative().toFloat()) >= 0)
+            return "Click a drum's name to hear it. Drag the name into your DAW for just that drum's MIDI (drop it on a track with this kit). "
+                   "Shift-click names to light up several, then drag one of them for all of theirs. Shift-click again to turn one off. "
+                   "Right-click: Hear it, move its hits, clear the row.";
         return "Click a drum's name to hear it. Click a step to add or take away a hit (drag along a row for several). "
                "Right-click: hard, medium, soft. Ctrl-click (Alt-click on a Mac): 2 quick hits in the step, again for 3 (a triplet roll), again for 1.";
     }
@@ -65,6 +69,8 @@ namespace ggui
         groove = std::move (g);
         lanes = std::move (l);
         if (groove != nullptr && cue >= groove->lengthBeats()) cue = 0;     // (a shorter pattern)
+        picked.erase (std::remove_if (picked.begin(), picked.end(),
+                                      [this] (gg::Slot s) { return std::find (lanes.begin(), lanes.end(), s) == lanes.end(); }), picked.end());
         const bool show = groove != nullptr && ! lanes.empty();
         fewerBars.setVisible (show);
         moreBars.setVisible (show);
@@ -161,6 +167,41 @@ namespace ggui
         if (juce::isPositiveAndBelow (lane, (int) lanes.size()) && onAudition) onAudition (lanes[(size_t) lane], gg::hardHit);
     }
 
+    int PatternGrid::labelAt (juce::Point<float> pos) const
+    {
+        const auto geo = geometry();
+        if (geo.steps == 0 || lanes.empty() || pos.x >= geo.gridX || pos.y < geo.area.getY() || pos.y >= geo.area.getBottom() || ! geo.view.contains (pos))
+            return -1;
+        return juce::jlimit (0, (int) lanes.size() - 1, (int) ((pos.y - geo.area.getY()) / geo.laneH));
+    }
+
+    void PatternGrid::togglePick (int lane)
+    {
+        if (! juce::isPositiveAndBelow (lane, (int) lanes.size())) return;
+        const auto slot = lanes[(size_t) lane];
+        if (auto it = std::find (picked.begin(), picked.end(), slot); it != picked.end()) picked.erase (it);
+        else picked.push_back (slot);
+        repaint();
+    }
+
+    std::vector<gg::Slot> PatternGrid::lanesToDrag (int lane) const
+    {
+        if (! juce::isPositiveAndBelow (lane, (int) lanes.size())) return {};
+        const auto slot = lanes[(size_t) lane];
+        if (std::find (picked.begin(), picked.end(), slot) == picked.end()) return { slot };
+        std::vector<gg::Slot> out;
+        for (auto l : lanes)
+            if (std::find (picked.begin(), picked.end(), l) != picked.end()) out.push_back (l);
+        return out;
+    }
+
+    void PatternGrid::laneDragFinished()
+    {
+        laneDragging = false;
+        pressedLabel = -1;
+        repaint();
+    }
+
     void PatternGrid::mouseDown (const juce::MouseEvent& e)
     {
         painting = false;
@@ -172,11 +213,11 @@ namespace ggui
             clickTimeline (step);
             return;
         }
-        // a drum's name: hear it
-        if (const auto geo = geometry(); geo.steps > 0 && e.position.x < geo.gridX && e.position.y >= geo.area.getY() && e.position.y < geo.area.getBottom()
-                                         && geo.view.contains (e.position))
+        // a drum's name: hear it (Shift- or Ctrl-click lights it up too; dragging it drags its MIDI, see mouseDrag)
+        if (const int label = labelAt (e.position); label >= 0)
         {
-            pressedLabel = juce::jlimit (0, (int) lanes.size() - 1, (int) ((e.position.y - geo.area.getY()) / geo.laneH));
+            pressedLabel = label;
+            laneDragging = false;
             if (e.mods.isPopupMenu() && onLaneMenu)
             {
                 const auto slot = lanes[(size_t) pressedLabel];
@@ -185,6 +226,7 @@ namespace ggui
                 onLaneMenu (slot);
                 return;
             }
+            if (e.mods.isShiftDown() || e.mods.isCommandDown()) togglePick (pressedLabel);
             auditionLane (pressedLabel);
             repaint();
             return;
@@ -197,6 +239,16 @@ namespace ggui
 
     void PatternGrid::mouseDrag (const juce::MouseEvent& e)
     {
+        if (pressedLabel >= 0)
+        {
+            // a drum's name dragged out: its MIDI (or every lit drum's), to drop on a DAW track with this kit
+            if (! laneDragging && e.getDistanceFromDragStart() >= 6 && onDragLanes && groove != nullptr)
+            {
+                laneDragging = true;
+                onDragLanes (lanesToDrag (pressedLabel));
+            }
+            return;
+        }
         if (seekStep >= 0)
         {
             // scrubbing along the timeline: on from each step the mouse reaches
@@ -223,6 +275,7 @@ namespace ggui
     {
         painting = false;
         seekStep = -1;
+        laneDragging = false;
         if (pressedLabel >= 0) { pressedLabel = -1; repaint(); }
     }
 
@@ -230,10 +283,7 @@ namespace ggui
     {
         int lane = -1, step = -1;
         const bool over = cellAt (e.position, lane, step);
-        int label = -1;
-        if (const auto geo = geometry(); geo.steps > 0 && e.position.x < geo.gridX && e.position.y >= geo.area.getY() && e.position.y < geo.area.getBottom()
-                                         && geo.view.contains (e.position))
-            label = juce::jlimit (0, (int) lanes.size() - 1, (int) ((e.position.y - geo.area.getY()) / geo.laneH));
+        const int label = labelAt (e.position);
         int tl = -1;
         if (! timelineAt (e.position, tl)) tl = -1;
         setMouseCursor (over || label >= 0 || tl >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
@@ -332,11 +382,18 @@ namespace ggui
                 g.setColour (p.line.withAlpha (0.5f));
                 g.fillRect (lane.withHeight (1.0f).withY (lane.getBottom() - 0.5f));
 
-                // the lane's name (click it to hear the drum), and the note it plays on in your DAW
-                if ((int) li == hoverLabel || (int) li == pressedLabel)
+                // the lane's name (click it to hear the drum, drag it for its MIDI), and the note it plays on in your DAW
+                const bool lit = std::find (picked.begin(), picked.end(), slot) != picked.end();
+                if ((int) li == hoverLabel || (int) li == pressedLabel || lit)
                 {
-                    g.setColour (colour.withAlpha ((int) li == pressedLabel ? 0.30f : 0.12f));
+                    g.setColour (colour.withAlpha ((int) li == pressedLabel ? 0.30f : lit ? 0.24f : 0.12f));
                     g.fillRoundedRectangle (lane.withWidth (labelW - 6.0f).reduced (0.0f, 2.0f), 5.0f);
+                }
+                if (lit)
+                {
+                    // (Shift-clicked: dragging any lit name drags all of them)
+                    g.setColour (colour.withAlpha (0.95f));
+                    g.drawRoundedRectangle (lane.withWidth (labelW - 6.0f).reduced (0.5f, 2.5f), 5.0f, 1.6f);
                 }
                 auto label = lane.withWidth (labelW - 8.0f);
                 g.setColour (colour);
@@ -570,6 +627,16 @@ namespace ggui
         };
         addAndMakeVisible (halfSpeed);
         grid.onLaneMenu = [this] (gg::Slot s) { showLaneMenu (s); };
+        grid.onDragLanes = [this] (std::vector<gg::Slot> slots)
+        {
+            const auto f = writeMidi (slots);
+            if (! f.existsAsFile()) { grid.laneDragFinished(); return; }
+            juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, &grid,
+                                                                        [safe = juce::Component::SafePointer<SaucePage> (this)]
+            {
+                if (safe != nullptr) safe->grid.laneDragFinished();
+            });
+        };
         grid.laneHint = [this] (gg::Slot s) { return laneHintFor (s); };
         grid.onBars = [this] (int bars)
         {
@@ -1519,17 +1586,31 @@ namespace ggui
         doc.repaint();
     }
 
-    juce::File SaucePage::writeMidi() const
+    juce::File SaucePage::writeMidi (const std::vector<gg::Slot>& only) const
     {
-        const auto g = currentGroove();
+        auto g = currentGroove();
         if (g == nullptr) return {};
         const auto& style = gg::styleFor (genre, subStyle);
         const double bpm = previewTempo();
         const auto styleName = subStyle == 0 ? gg::genreName (genre) : style.name;
         const auto folder = gg::paths::documentsDir().getChildFile ("Sauce MIDI");
         folder.createDirectory();
+        // only some drums (a name dragged, or the lit ones): just their hits, the drums named in the file and its track
+        juce::String parts;
+        if (! only.empty())
+        {
+            auto part = std::make_shared<gg::Groove> (*g);
+            part->hits.erase (std::remove_if (part->hits.begin(), part->hits.end(),
+                                              [&only] (const gg::GrooveHit& h) { return std::find (only.begin(), only.end(), h.slot) == only.end(); }),
+                              part->hits.end());
+            juce::StringArray names;
+            for (auto s : only) names.add (s == gg::Slot::bass808 ? juce::String ("808") : gg::slotName (s));
+            parts = names.size() <= 3 ? names.joinIntoString (" + ") : juce::String (names.size()) + " drums";
+            part->name = g->name + " - " + parts;
+            g = part;
+        }
         const auto f = folder.getChildFile (gg::paths::safeFileName (styleName + " - " + g->name + (proc.isGrooveEdited (g->id) ? " (my edit)" : "")
-                                                                     + " " + juce::String (bpm, 0) + " BPM", 80) + ".mid");
+                                                                     + " " + juce::String (bpm, 0) + " BPM", parts.isEmpty() ? 80 : 110) + ".mid");
         // (a DAW places the notes by beat, at the song's tempo; a sound the kit playing here has no pad file for goes on
         // the note of what it falls back to)
         const auto midi = gg::grooveToMidi (*g, bpm, g->swing, 2, const_cast<GrooveGrabberProcessor&> (proc).kitOnSauce());
