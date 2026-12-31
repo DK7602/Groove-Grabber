@@ -144,6 +144,8 @@ namespace ggui
         juce::Rectangle<int> getDragArea() const noexcept   { return dragArea; }   // DRAG MIDI (the tutorial)
         // the MIDI file a drag writes: the whole pattern, or only these drums (a name dragged, or the lit ones)
         juce::File writeMidi (const std::vector<gg::Slot>& only = {}) const;
+        void startDragOut (const juce::File& f)       { draggedOut = f; draggedOutEnded = {}; }   // (the drags, and the tests)
+        void endDragOut()                             { draggedOutEnded = juce::Time::getCurrentTime(); }
 
     private:
         void timerCallback() override;
@@ -219,5 +221,11 @@ namespace ggui
         juce::Rectangle<int> leftArea, factsArea, legendArea, buildItArea, followArea, patternArea, patternHeader, editBar, dragArea, sauceArea, sauceTitle;
         juce::Rectangle<int> timeBar;                 // over the edit row: SWING, HALF TIME, DOUBLE TIME, HALF SPEED
         bool updating = false, dragging = false, dropHover = false;
+        // a MIDI file this page is dragging out (DRAG MIDI or a drum's name): never taken back in as a My Groove if
+        // the mouse lets go over Groove Grabber itself (1.0.47: the owner's kick, let go too soon, came back as
+        // "R&B - Kick" and SAUCE switched to it, so the other drums looked erased)
+        juce::File draggedOut;
+        juce::Time draggedOutEnded;
+        bool isOwnDragOut (const juce::StringArray& files) const;
     };
 }
