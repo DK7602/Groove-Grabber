@@ -317,6 +317,19 @@ int runScreenshots (const juce::File& outDir)
                     expectLit (onlyLit && litFile.getFileName().contains (" + "), "the lit drums' MIDI has just them: " + litFile.getFileName());
                     const auto whole = readBack (sauce.writeMidi());
                     expectLit (whole.hits.size() > kickOnly.hits.size() + litOnly.hits.size() - 1, "DRAG MIDI still drags the whole pattern");
+                    // 1.0.47: let go over Groove Grabber itself (the owner's slip): nothing happens, the pattern stays
+                    {
+                        const auto shown = sauce.getGrooveId();
+                        const auto mineBefore = gg::mygrooves::list().size();
+                        sauce.startDragOut (kickFile);
+                        const bool refused = ! sauce.isInterestedInFileDrag ({ kickFile.getFullPathName() });
+                        sauce.filesDropped ({ kickFile.getFullPathName() }, 10, 10);
+                        sauce.endDragOut();
+                        sauce.filesDropped ({ kickFile.getFullPathName() }, 10, 10);     // (and just after the drag ends)
+                        expectLit (refused && sauce.getGrooveId() == shown && gg::mygrooves::list().size() == mineBefore,
+                                   "a drum's MIDI let go over Groove Grabber isn't taken in as a new pattern (the pattern shown stays)");
+                        expectLit (sauce.isInterestedInFileDrag ({ litFile.getFullPathName() }), "another MIDI file still drops on SAUCE");
+                    }
                     grid.togglePick (snareLane);
                     expectLit (grid.getPicked() == std::vector<gg::Slot> { gg::Slot::closedHat }, "Shift-click a lit name again: it goes off");
                     grid.clearPicks();

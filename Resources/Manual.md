@@ -352,7 +352,7 @@ The SAUCE page explains how drums are played and programmed in a genre, style an
 **Editing the pattern**
 
 - **Click a drum's name** (Kick, 808, Snare...) on the left of the grid to hear it from the kit you picked.
-- **Drag a drum's name** into your DAW for **just that drum's MIDI**. Press the name and drag it out, the same way as DRAG MIDI. To drag several drums together, **Shift-click** their names (Ctrl-click works too; Cmd-click on a Mac). They light up. Then drag any one of the lit names. Shift-click a lit name again to turn it off. Dragging a name that isn't lit drags just that drum, even while others are lit. DRAG MIDI still drags the whole pattern. The files go in Documents\Groove Grabber\Sauce MIDI, named for the drums in them ("... - Kick 86 BPM.mid", "... - Snare + Clap 86 BPM.mid").
+- **Drag a drum's name** into your DAW for **just that drum's MIDI**. Press the name and drag it out, the same way as DRAG MIDI. To drag several drums together, **Shift-click** their names (Ctrl-click works too; Cmd-click on a Mac). They light up. Then drag any one of the lit names. Shift-click a lit name again to turn it off. Dragging a name that isn't lit drags just that drum, even while others are lit. DRAG MIDI still drags the whole pattern. If you let go before you reach your DAW, nothing happens: just drag it again. The files go in Documents\Groove Grabber\Sauce MIDI, named for the drums in them ("... - Kick 86 BPM.mid", "... - Snare + Clap 86 BPM.mid").
   - **Why: a mixer channel for each part.** Make a track in your DAW with this kit and drop the kick's MIDI on it. Make another track with the same kit and drop the snare and clap there. Then put the hats, and the open hats, rims, percs and crashes, on tracks of their own. Each track has its own mixer channel, so you can EQ the kick and the 808 apart, duck the 808 when the kick hits, give the snare a short room reverb, and high-pass the hats, without touching the other parts. (In Cubase: add an Instrument track with Groove Agent SE, or Groove Grabber, for each part and load the same exported kit in each. Saving the first as a track preset makes the rest quick.)
 - **Click a step** to add a hit or take one away. Hold the mouse down and drag along the row to do several. Each hit you add (or make harder, softer or a roll) plays as you click it.
 - **Right-click** a hit to make it hard, medium or soft (a ghost note). Right-click an empty step for a soft ghost note.
@@ -402,6 +402,7 @@ Drag a MIDI file (.mid) onto the SAUCE page: a drum part from Song Savant, a cli
 - The hits are lined up to the grid's 16ths. Two or three quick hits in one step stay a roll. If the pattern swings, Groove Grabber finds its swing and sets SWING to match.
 - The tempo comes from the file (or your song's tempo when the file has none).
 - Notes that aren't drums (a bass line, say) are left out. The message at the bottom says what came in.
+- A drag you start on SAUCE (DRAG MIDI or a drum's name) that you let go over Groove Grabber itself does nothing: nothing is added and the pattern stays as it is. Drag it again and drop it on your DAW's track.
 
 **Coach my beat: feedback on your pattern**
 

@@ -631,10 +631,11 @@ namespace ggui
         {
             const auto f = writeMidi (slots);
             if (! f.existsAsFile()) { grid.laneDragFinished(); return; }
+            startDragOut (f);
             juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, &grid,
                                                                         [safe = juce::Component::SafePointer<SaucePage> (this)]
             {
-                if (safe != nullptr) safe->grid.laneDragFinished();
+                if (safe != nullptr) { safe->endDragOut(); safe->grid.laneDragFinished(); }
             });
         };
         grid.laneHint = [this] (gg::Slot s) { return laneHintFor (s); };
@@ -1211,8 +1212,18 @@ namespace ggui
     // A pattern dropped in: from Song Savant (its drum piano roll, an ARRANGE box, the drum card), a DAW, or SAUCE
     static bool isMidiFile (const juce::File& f)    { return f.hasFileExtension ("mid;midi;smf"); }
 
+    bool SaucePage::isOwnDragOut (const juce::StringArray& files) const
+    {
+        // the file being dragged out, or just dropped (a few seconds' grace: some systems end the drag before the drop lands)
+        if (draggedOut == juce::File()) return false;
+        if (draggedOutEnded != juce::Time() && (juce::Time::getCurrentTime() - draggedOutEnded).inSeconds() > 5.0) return false;
+        for (const auto& f : files) if (juce::File (f) == draggedOut) return true;
+        return false;
+    }
+
     bool SaucePage::isInterestedInFileDrag (const juce::StringArray& files)
     {
+        if (isOwnDragOut (files)) return false;           // (let go over Groove Grabber: nothing happens)
         for (const auto& f : files) if (isMidiFile (juce::File (f))) return true;
         return false;
     }
@@ -1220,6 +1231,7 @@ namespace ggui
     void SaucePage::filesDropped (const juce::StringArray& files, int, int)
     {
         dropHover = false;
+        if (isOwnDragOut (files)) { repaint(); return; }
         for (const auto& f : files)
             if (isMidiFile (juce::File (f))) { dropMidi (juce::File (f)); break; }
         repaint();
@@ -1629,11 +1641,12 @@ namespace ggui
         const auto f = writeMidi();
         if (! f.existsAsFile()) return;
         dragging = true;
+        startDragOut (f);
         repaint (dragArea);
         juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this,
                                                                     [safe = juce::Component::SafePointer<SaucePage> (this)]
         {
-            if (safe != nullptr) { safe->dragging = false; safe->repaint (safe->dragArea); }
+            if (safe != nullptr) { safe->dragging = false; safe->endDragOut(); safe->repaint (safe->dragArea); }
         });
     }
 
